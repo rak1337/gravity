@@ -75,6 +75,9 @@ function ticks(scale: Scale, lo: number, hi: number, t: number, px: number): { v
           if (w > lo && w < hi) out.push({ v: w, label: '', minor: true })
         }
     }
+    // A span inside one decade has no labelled power of ten: label the minor ticks instead.
+    if (out.filter((k) => k.label).length < 2)
+      for (const k of out) if (k.minor) k.label = sci(k.v, 2)
     return out
   }
   if (scale === 'symlog') {
@@ -141,10 +144,13 @@ export function Plot(p: PlotProps) {
   const [y0, y1] = p.yDomain ?? extent(p.series, 'y', ys)
   const X = axis(xs, t)
   const Y = axis(ys, t)
-  const m = { l: 62, r: 14, t: 12, b: 40 }
+  const ih = H - 12 - 40
+  const yTicks = ticks(ys, y0, y1, t, ih)
+  const yText = (k: { v: number; label: string }) => (p.formatY && ys === 'lin' ? p.formatY(k.v) : k.label)
+  const widest = yTicks.reduce((w, k) => Math.max(w, k.label ? yText(k).length : 0), 0)
+  const m = { l: Math.max(62, Math.ceil(widest * 6.8) + 30), r: 14, t: 12, b: 40 }
   const W = size.w
   const iw = Math.max(10, W - m.l - m.r)
-  const ih = H - m.t - m.b
   const ux0 = X.f(x0)
   const ux1 = X.f(x1)
   const uy0 = Y.f(y0)
@@ -179,7 +185,7 @@ export function Plot(p: PlotProps) {
     }
     g.textAlign = 'right'
     g.textBaseline = 'middle'
-    for (const k of ticks(ys, y0, y1, t, ih)) {
+    for (const k of yTicks) {
       const y = Math.round(py(k.v)) + 0.5
       g.globalAlpha = k.minor ? 0.45 : 1
       g.beginPath()
@@ -187,7 +193,7 @@ export function Plot(p: PlotProps) {
       g.lineTo(m.l + iw, y)
       g.stroke()
       g.globalAlpha = 1
-      if (k.label) g.fillText(p.formatY && ys === 'lin' ? p.formatY(k.v) : k.label, m.l - 8, y)
+      if (k.label) g.fillText(yText(k), m.l - 8, y)
     }
     // markers
     for (const mk of p.markers ?? []) {

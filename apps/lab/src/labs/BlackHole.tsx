@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef } from 'react'
 import { fit, reducedMotion, useEngine, useFrame, useLatest, usePersist, useSize } from '../lib/hooks.ts'
 import { duration, fix, sci } from '../lib/format.ts'
-import { LabHead, Notes, Problem, Readout, Readouts, Section, Seg, Slider, Tag, Tex, Toggle } from '../lib/ui.tsx'
+import { LabHead, Notes, Problem, Readout, Readouts, Section, Slider, Tag, Tex } from '../lib/ui.tsx'
 import { Plot } from '../lib/Plot.tsx'
 import { INK, rgb, ember } from '../lib/color.ts'
-import { Raytracer, type View } from '../lib/raytracer.ts'
-import type { ResultOf } from '@td/engine'
+import { Observatory, Plunge, ShadowAtlas } from './Observatory.tsx'
+import type { ResultOf } from '@gravity/engine'
 
 const SGR_A = 4.297e6
 
@@ -17,14 +17,16 @@ export default function BlackHole() {
         title="Where time stands still, seen from outside"
         lede={
           <>
-            Every pixel below is a photon traced backwards through curved spacetime on your graphics card. Light from the
-            far side of the disk bends over the top of the hole; the side coming towards you is brighter and bluer; and
-            gas near the inner edge, where clocks run at 71% speed, glows redder than it is.
+            Every pixel is a photon traced backwards through the exact Kerr geometry on your graphics card. Watch from far
+            away, fall in and read both clocks, or fly through a wormhole. The picture is the shader&rsquo;s; every number
+            beside it comes from the Rust engine.
           </>
         }
       />
-      <Shadow />
+      <Observatory />
+      <ShadowAtlas />
       <Spin />
+      <Plunge />
       <div className="cols-2">
         <Miller />
         <Lensing />
@@ -33,117 +35,18 @@ export default function BlackHole() {
       <Notes>
         <Tex block>{String.raw`g=\frac{\nu_{\text{obs}}}{\nu_{\text{emit}}}=\frac{\sqrt{1-3M/r}}{1+\Omega\,\lambda},\qquad \Omega=\sqrt{M/r^3},\qquad I_{\text{obs}}=g^4 I_{\text{emit}}`}</Tex>
         <p>
-          The image traces Schwarzschild null geodesics (no spin) with a thin disk from the innermost stable orbit (6M)
-          outwards. Disk colours are a visible-light stand-in: real disks around stellar black holes peak in X-rays. The
-          spin section, Miller&rsquo;s planet and the clock rates use the exact Kerr metric in the equatorial plane, with
-          radii in Boyer&ndash;Lindquist coordinates drawn as if they were flat distances.
+          The image integrates Kerr null geodesics in Boyer&ndash;Lindquist coordinates from the conserved energy, angular
+          momentum and Carter constant, with a thin Keplerian disk from the innermost stable orbit outwards; the wormhole
+          is the Ellis metric. The camera is a zero-angular-momentum observer, boosted by its velocity when it falls.
+          Disk colours are a visible-light stand-in: real disks around stellar black holes peak in X-rays.
+        </p>
+        <p>
+          The dashed outline is Bardeen&rsquo;s critical curve for an observer at infinity, from the engine. The dive
+          follows a fall from rest at infinity in the equatorial plane (E = 1, L = 0); off the equator the camera reuses
+          that equatorial clock and speed, which is an approximation. Spin, Miller&rsquo;s planet and the clock rates use
+          the exact Kerr metric in the equatorial plane.
         </p>
       </Notes>
-    </div>
-  )
-}
-
-function Shadow() {
-  const [ref, size] = useSize<HTMLDivElement>()
-  const canvas = useRef<HTMLCanvasElement>(null)
-  const [err, setErr] = useState<string | null>(null)
-  const [elev, setElev] = usePersist('bh.elev', 0.12)
-  const [dist, setDist] = usePersist("bh.dist", 38)
-  const [disk, setDisk] = usePersist('bh.disk', true)
-  const [dop, setDop] = usePersist('bh.dop', true)
-  const [mode, setMode] = usePersist<View['mode']>('bh.mode', 'light')
-  const [exp, setExp] = usePersist('bh.exp', 1.2)
-  const az = useRef(-Math.PI / 2)
-  const drag = useRef<[number, number] | null>(null)
-  const rt = useRef<Raytracer | null>(null)
-  const still = reducedMotion()
-  const st = useLatest({ elev, dist, disk, dop, mode, exp, size })
-  const dirty = useRef(true)
-  useEffect(() => {
-    dirty.current = true
-  }, [elev, dist, disk, dop, mode, exp, size])
-  useEffect(() => {
-    if (!canvas.current) return
-    try {
-      rt.current = new Raytracer(canvas.current)
-    } catch (e) {
-      setErr(String((e as Error).message))
-    }
-    return () => rt.current?.dispose()
-  }, [])
-  const clock = useRef(0)
-  useFrame((_t, dt) => {
-    const s = st.current
-    if (!rt.current || !s.size.w) return
-    if (still && !dirty.current) return
-    if (!still) clock.current += Math.min(dt, 0.05)
-    dirty.current = false
-    const scale = Math.min(devicePixelRatio || 1, 1.5)
-    rt.current.render(
-      { azimuth: az.current, elevation: s.elev, distance: s.dist, fov: 0.9, rIn: 6, rOut: 20, tMax: 4300, disk: s.disk, doppler: s.dop, mode: s.mode, exposure: s.exp },
-      clock.current,
-      Math.round(s.size.w * scale),
-      Math.round(s.size.h * scale),
-    )
-  })
-  return (
-    <div className="split wide">
-      <div
-        className="stage"
-        ref={ref}
-        style={{ height: 'min(80vw, 560px)', cursor: 'grab', touchAction: 'none', background: '#000' }}
-        role="img"
-        aria-label="Ray-traced image of a black hole with a glowing accretion disk"
-        onPointerDown={(e) => {
-          drag.current = [e.clientX, e.clientY]
-          ;(e.target as HTMLElement).setPointerCapture(e.pointerId)
-        }}
-        onPointerMove={(e) => {
-          if (!drag.current) return
-          az.current -= (e.clientX - drag.current[0]) * 0.006
-          setElev((v) => Math.max(-1.45, Math.min(1.45, v + (e.clientY - drag.current![1]) * 0.006)))
-          drag.current = [e.clientX, e.clientY]
-          dirty.current = true
-        }}
-        onPointerUp={() => (drag.current = null)}
-        onPointerCancel={() => (drag.current = null)}
-        onWheel={(e) => (e.ctrlKey || e.metaKey) && setDist((d) => Math.max(8, Math.min(120, d * Math.exp(e.deltaY * 0.001))))}
-      >
-        <canvas ref={canvas} style={{ width: '100%', height: '100%' }} />
-        <div className="stage-tl">
-          <span>Schwarzschild black hole, mass M, seen from {fix(dist, 0)} M</span>
-          <span className="muted">drag to orbit · pinch or ⌘-scroll to zoom</span>
-        </div>
-        <div className="stage-cap">
-          <span>shadow edge b = 3√3 M = 5.20 M</span>
-          <span>disk 6–20 M</span>
-        </div>
-        {err && <div className="problem" style={{ position: 'absolute', inset: 'auto 16px 16px 16px' }}>{err}</div>}
-      </div>
-      <div className="panel">
-        <h4>Camera and light</h4>
-        <Slider label="Height above the disk" value={elev} min={-1.45} max={1.45} onChange={setElev} format={(v) => `${fix((v * 180) / Math.PI, 0)}°`} />
-        <Slider label="Distance" value={dist} min={8} max={120} log onChange={setDist} format={(v) => `${fix(v, 1)} M`} />
-        <Seg label="Colour shows" value={mode} onChange={setMode} options={[['light', 'Light'], ['shift', 'Frequency shift g']]} />
-        {mode === 'light' && <Slider label="Exposure" value={exp} min={0.1} max={8} log onChange={setExp} format={(v) => `×${fix(v, 2)}`} />}
-        <Toggle label="Accretion disk" on={disk} onChange={setDisk} />
-        <Toggle label="Doppler shift from the disk's motion" on={dop} onChange={setDop} />
-        <p className="small muted" style={{ margin: 0 }}>
-          Turn Doppler off to see time dilation alone: every part of the disk is then redshifted by its clock rate
-          √(1 − 3M/r), from 0.71 at the inner edge to 0.92 at the rim.
-        </p>
-        {mode === 'shift' && (
-          <div className="legend">
-            <span style={{ color: INK.slow }}>■ redder (g &lt; 1)</span>
-            <span style={{ color: INK.fast }}>■ bluer (g &gt; 1)</span>
-          </div>
-        )}
-        <Readouts>
-          <Readout label="Horizon" value="2 M" sub="dτ/dt → 0 for a hovering clock" />
-          <Readout label="Photon sphere" value="3 M" sub="light orbits; clocks hovering run at 0.577" />
-          <Readout label="Inner disk edge" value="6 M" sub="orbiting clocks run at 0.707" tone="gold" />
-        </Readouts>
-      </div>
     </div>
   )
 }

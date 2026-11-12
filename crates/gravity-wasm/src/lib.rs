@@ -1,4 +1,4 @@
-//! WebAssembly bridge for td-core with a plain C ABI, so no bindgen toolchain is needed.
+//! WebAssembly bridge for gravity-core with a plain C ABI, so no bindgen toolchain is needed.
 //!
 //! Host protocol (see `packages/engine` for the TypeScript side):
 //! 1. `ptr = td_alloc(len)` and copy the UTF-8 request JSON into memory at `ptr`.
@@ -35,7 +35,7 @@ pub unsafe extern "C" fn td_free(ptr: *mut u8, len: usize) {
 pub unsafe extern "C" fn td_request(ptr: *mut u8, len: usize) -> *mut u8 {
     let input = unsafe { std::slice::from_raw_parts(ptr, len) };
     let response = match std::str::from_utf8(input) {
-        Ok(text) => td_core::protocol::handle(text),
+        Ok(text) => gravity_core::protocol::handle(text),
         Err(_) => r#"{"ok":false,"error":{"kind":"invalid","message":"Request is not UTF-8"}}"#
             .to_string(),
     };

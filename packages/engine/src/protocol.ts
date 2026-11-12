@@ -1,8 +1,8 @@
-// Typed view of the engine's JSON protocol (crates/td-core/src/protocol.rs).
+// Typed view of the engine's JSON protocol (crates/gravity-core/src/protocol.rs).
 // `kind` says how a number was obtained: exact (closed form in the stated metric),
 // 1PN (first post-Newtonian, weak field) or numerical (integrated, with an error check).
 
-export type Evidence = 'exact' | '1PN' | 'numerical'
+export type Evidence = 'exact' | '1PN' | 'leading' | 'numerical'
 
 export interface EngineErrorShape {
   kind: 'invalid' | 'domain' | 'budget' | 'unsupported'
@@ -259,6 +259,134 @@ export interface Ops {
     Labelled & { one_minus_spin: number; isco: number; rate: number; years_per_hour: number },
   ]
 
+  'kerr.shadow': [
+    ({ spin: number } | { one_minus_spin: number; spin_sign?: number }) & {
+      inclination_deg?: number
+      n?: number
+    },
+    Labelled & {
+      spin: number
+      inclination_deg: number
+      alpha: number[]
+      beta: number[]
+      width: number
+      height: number
+      shift: number
+      area_diameter: number
+      schwarzschild_diameter: number
+      targets: {
+        name: string
+        mass_solar: number
+        distance_m: number
+        theta_g_uas: number
+        predicted_uas: number
+        eht_ring_uas: number
+        eht_error_uas: number
+      }[]
+      units: string
+    },
+  ]
+  'kerr.infall': [
+    ({ spin: number } | { one_minus_spin: number; spin_sign?: number }) & {
+      r_start?: number
+      n?: number
+      mass_solar?: number
+    },
+    Labelled & {
+      spin: number
+      r_start: number
+      r: number[]
+      tau: number[]
+      t: number[]
+      phi: number[]
+      rate: number[]
+      v_zamo: number[]
+      tau_to_horizon: number
+      tau_to_inner_horizon: number
+      tau_to_singularity: number
+      horizon_outer: number
+      horizon_inner: number
+      mass_solar: number
+      time_unit_s: number
+      units: string
+    },
+  ]
+
+  /** Rain-frame fall through the Schwarzschild horizon. `t` is null inside the horizon. */
+  'horizon.fall': [
+    { r_start?: number; r_end?: number; n?: number; mass_solar?: number; body_m?: number },
+    Labelled & {
+      r_start: number
+      r: number[]
+      tau: number[]
+      tau_left: number[]
+      beta: number[]
+      out_light: number[]
+      in_light: number[]
+      sky_up: number[]
+      t: (number | null)[]
+      tidal_g: number[]
+      tau_to_horizon: number
+      tau_horizon_to_singularity: number
+      tidal_g_at_horizon: number
+      r_tidal_10g: number
+      r_tidal_1000g: number
+      body_m: number
+      mass_solar: number
+      time_unit_s: number
+      units: string
+    },
+  ]
+
+  'horizon.beacon': [
+    { r_start?: number; r_obs?: number; n?: number; mass_solar?: number },
+    Labelled & {
+      r_start: number
+      r_obs: number
+      tau: number[]
+      r: number[]
+      t_obs: number[]
+      ln_g: number[]
+      efold: number
+      tau_to_horizon: number
+      t_g_0p1: number | null
+      t_g_1em3: number | null
+      t_g_1em6: number | null
+      mass_solar: number
+      time_unit_s: number
+      units: string
+    },
+  ]
+
+  /** `xy[frame]` interleaves x, y per ray; null once the ray has reached the singularity. */
+  'horizon.flash': [
+    { x: number; y: number; n_rays?: number; t_max?: number; n_t?: number },
+    Labelled & {
+      n_rays: number
+      t: number[]
+      xy: (number | null)[][]
+      shift: (number | null)[][]
+      null_error: number
+      river_r: number[]
+      river_beta: number[]
+      units: string
+    },
+  ]
+
+  'horizon.lightcones': [
+    { r_max?: number; t_max?: number; n?: number },
+    Labelled & {
+      starts: number[]
+      outgoing: { r: number[]; t: number[] }[]
+      ingoing: { r: number[]; t: number[] }[]
+      rain: { r: number[]; t: number[] }[]
+      grid_r: number[]
+      slope_out: number[]
+      slope_in: number[]
+      units: string
+    },
+  ]
+
   'geodesic.schwarzschild': [
     {
       kind?: 'timelike' | 'null'
@@ -307,6 +435,141 @@ export interface Ops {
       kind: Evidence
     },
   ]
+
+  /** Davis–Lineweaver diagram. Distances in Gly, times in Gyr (c = 1). */
+  'cosmo.lightcone': [
+    CosmoArgs & { a_max?: number; n?: number; z_marks?: number[] },
+    Labelled & {
+      a: number[]
+      t_gyr: number[]
+      /** Conformal time, Gyr; equal to the comoving particle horizon in Gly. */
+      eta_gyr: number[]
+      hubble_proper_gly: number[]
+      hubble_comoving_gly: number[]
+      particle_proper_gly: number[]
+      /** Empty when the model has no event horizon. */
+      event_comoving_gly: number[]
+      event_proper_gly: number[]
+      /** Our past light cone covers the first `cone_n` grid points, ending at a = 1. */
+      cone_n: number
+      cone_comoving_gly: number[]
+      cone_proper_gly: number[]
+      age_now_gyr: number
+      eta_now_gyr: number
+      eta_end_gyr: number | null
+      galaxies: {
+        z: number
+        comoving_gly: number
+        t_emit_gyr: number
+        eta_emit_gyr: number
+        proper_emit_gly: number
+        proper_gly: number[]
+      }[]
+    },
+  ]
+
+  'ppn.tests': [
+    { gamma?: number; beta?: number; omega_bd?: number },
+    Labelled & {
+      gamma: number
+      beta: number
+      theory: string
+      deflection_arcsec: number
+      shapiro_us: number
+      perihelion_arcsec_cy: number
+      nordtvedt_eta: number
+      llr_range_m: number
+      gr: { deflection_arcsec: number; shapiro_us: number; perihelion_arcsec_cy: number }
+      bounds: PpnBound[]
+    },
+  ]
+  'warp.alcubierre': [
+    { v?: number; sigma?: number; n?: number; extent?: number; radius_m?: number },
+    Labelled & {
+      x: number[]
+      rho: number[]
+      /** Row-major [rho][x]. */
+      york: number[]
+      energy: number[]
+      total_energy: number
+      total_energy_error: number
+      total_energy_j: number
+      mass_equivalent_kg: number
+      mass_equivalent_suns: number
+      horizon: [number, number] | null
+      ship: RateInfo
+      units: string
+    },
+  ]
+  'wormhole.timemachine': [
+    { beta?: number; trip_yr?: number; separation_ly?: number; n?: number; embed_n?: number },
+    Labelled & {
+      gamma: number
+      offset_yr: number
+      reach_back_yr: number
+      time_machine: boolean
+      chronology_horizon_yr: number | null
+      t: number[]
+      x: number[]
+      tau: number[]
+      embed_l: number[]
+      embed_r: number[]
+      embed_z: number[]
+      moving_mouth: RateInfo
+    },
+  ]
+  'hawking.evaporate': [
+    { mass_kg?: number; mass_solar?: number; n?: number },
+    Labelled & {
+      mass_kg: number
+      temperature_k: number
+      lifetime_s: number
+      lifetime_yr: number
+      luminosity_w: number
+      surface_gravity: number
+      horizon_m: number
+      unruh_check_k: number
+      cmb_k: number
+      cmb_balance_kg: number
+      evaporating_now_kg: number
+      age_universe_s: number
+      curve_mass: number[]
+      curve_temperature: number[]
+      curve_lifetime: number[]
+      history_t: number[]
+      /** Lifetime still to run at each history point, s (exact near the end). */
+      history_left: number[]
+      history_m: number[]
+    },
+  ]
+  'unruh.temperature': [{ accel: number }, Labelled & { accel: number; temperature_k: number }]
+  'gw.chirp': [
+    { m1?: number; m2?: number; f_low?: number; distance_mpc?: number; cycles?: number },
+    Labelled & {
+      chirp_mass_solar: number
+      f_isco: number
+      time_in_band_s: number
+      cycles_in_band: number
+      peak_strain: number
+      arm_change_m: number
+      t: number[]
+      h_plus: number[]
+      freq: number[]
+    },
+  ]
+}
+
+/** A measurement of a·(γ − 1) + b·(β − 1) = value ± sigma. */
+export interface PpnBound {
+  name: string
+  a: number
+  b: number
+  value: number
+  sigma: number
+  source: string
+  predicted: number
+  /** (predicted − value)/sigma. */
+  pull: number
 }
 
 export interface CosmoArgs {

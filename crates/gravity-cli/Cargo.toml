@@ -1,0 +1,13 @@
+[package]
+name = "gravity-cli"
+description = "Command-line access to the gravity-core JSON protocol, for scripts and batch research."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "gravity"
+path = "src/main.rs"
+
+[dependencies]
+gravity-core = { path = "../gravity-core" }

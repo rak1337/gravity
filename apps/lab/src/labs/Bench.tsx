@@ -52,7 +52,7 @@ export default function Bench() {
           <>
             Everything in the other labs is one JSON request to the same Rust engine. Sweep any parameter of any
             operation and export the table, or talk to the protocol directly. The same requests work from the command
-            line through <code>td-cli</code>, so a figure here can be rebuilt in a script.
+            line through <code>gravity-cli</code>, so a figure here can be rebuilt in a script.
           </>
         }
       />
@@ -64,7 +64,7 @@ export default function Bench() {
       </div>
       <Notes>
         <p>
-          Command line: <code>echo &apos;{'{'}"op":"kerr.solve","hours_per_years":7{'}'}&apos; | cargo run -q -p td-cli</code>. Every
+          Command line: <code>echo &apos;{'{'}"op":"kerr.solve","hours_per_years":7{'}'}&apos; | cargo run -q -p gravity-cli</code>. Every
           response is <code>{'{'}"ok":true,"result":…{'}'}</code> or <code>{'{'}"ok":false,"error":{'{'}"kind","message"{'}'}{'}'}</code>;
           results that compute a rate say whether they are exact, first post-Newtonian (1PN) or numerical.
         </p>

@@ -1,5 +1,5 @@
 import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { EngineErrorShape, Op, RequestOf, ResultOf } from '@td/engine'
+import type { EngineErrorShape, Op, RequestOf, ResultOf } from '@gravity/engine'
 import { channel } from './engine.ts'
 
 export interface Size {
@@ -96,7 +96,7 @@ export function useEngine<O extends Op>(op: O, args: RequestOf<O> | null): Live<
 export function usePersist<T>(key: string, initial: T): [T, (v: T | ((p: T) => T)) => void] {
   const [v, setV] = useState<T>(() => {
     try {
-      const s = localStorage.getItem(`td:${key}`)
+      const s = localStorage.getItem(`gravity:${key}`)
       return s ? (JSON.parse(s) as T) : initial
     } catch {
       return initial
@@ -104,7 +104,7 @@ export function usePersist<T>(key: string, initial: T): [T, (v: T | ((p: T) => T
   })
   useEffect(() => {
     try {
-      localStorage.setItem(`td:${key}`, JSON.stringify(v))
+      localStorage.setItem(`gravity:${key}`, JSON.stringify(v))
     } catch {
       /* storage may be unavailable */
     }

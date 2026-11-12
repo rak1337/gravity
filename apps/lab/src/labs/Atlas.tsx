@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import type { Scenario } from '@td/engine'
+import type { Scenario } from '@gravity/engine'
 import { useEngine, usePersist } from '../lib/hooks.ts'
 import { duration, sci, signed, sup } from '../lib/format.ts'
 import { LabHead, Notes, Problem, Readout, Readouts, Section, Select, Tag, Tex } from '../lib/ui.tsx'

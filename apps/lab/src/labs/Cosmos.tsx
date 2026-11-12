@@ -1,7 +1,8 @@
 import { useMemo, useRef } from 'react'
 import { fit, reducedMotion, useEngine, useFrame, useLatest, usePersist, useSize } from '../lib/hooks.ts'
 import { fix, sci } from '../lib/format.ts'
-import { LabHead, Notes, Problem, Readout, Readouts, Section, Slider, Tag, Tex, Toggle } from '../lib/ui.tsx'
+import { LabHead, Notes, Problem, Readout, Readouts, Section, Seg, Slider, Tag, Tex, Toggle } from '../lib/ui.tsx'
+import { LightCone, type Frame } from './cosmos/LightCone.tsx'
 import { Plot } from '../lib/Plot.tsx'
 import { INK, blackbody, rgb } from '../lib/color.ts'
 import { rng } from '../lib/sky.ts'
@@ -33,8 +34,12 @@ export default function Cosmos() {
   const args = { h0, omega_m: om, omega_l: flat ? undefined : ol, flat }
   const at = useEngine('cosmo.at', { ...args, z })
   const curve = useEngine('cosmo.curve', { ...args, z_max: 1100, n: 300 })
+  const [frame, setFrame] = usePersist<Frame>('cos.frame', 'proper')
+  const marks = useMemo(() => [...new Set([0.5, 1, 3, 10, 1089.9, z])].sort((a, b) => a - b), [z])
+  const lc = useEngine('cosmo.lightcone', { ...args, a_max: 4, n: 360, z_marks: marks })
   const A = at.data
   const Cv = curve.data
+  const L = lc.data
   return (
     <div className="lab">
       <LabHead
@@ -123,6 +128,39 @@ export default function Cosmos() {
           </p>
         </Section>
       </div>
+      <Section title="The shape of the past" aside={<Tag kind={L?.kind} />}>
+        <p className="small muted" style={{ maxWidth: '72ch' }}>
+          Everything we see lies on our past light cone. Drawn in proper distance it is a teardrop: light from a distant
+          galaxy first moves <em>away</em> from us, carried by expansion faster than it travels, until the Hubble sphere
+          grows past it and it can turn for home. Switch to comoving or conformal time and the same cone straightens out.
+          The white trace is the light now reaching us from the redshift you picked above.
+        </p>
+        <Seg
+          label="Coordinates"
+          value={frame}
+          onChange={setFrame}
+          options={[
+            ['proper', 'Proper distance'],
+            ['comoving', 'Comoving'],
+            ['conformal', 'Conformal time'],
+          ]}
+        />
+        <Problem error={lc.error} />
+        {L && <LightCone D={L} frame={frame} z={z} />}
+        {L && (
+          <Readouts>
+            <Readout label="Particle horizon" value={`${fix(L.particle_proper_gly[L.cone_n - 1]!, 2)} Gly`} sub="farthest anything could ever have signalled us" tone="gold" />
+            <Readout label="Hubble sphere" value={`${fix(L.hubble_proper_gly[L.cone_n - 1]!, 2)} Gly`} sub="recession speed = c" />
+            <Readout
+              label="Event horizon"
+              value={L.event_proper_gly.length ? `${fix(L.event_proper_gly[L.cone_n - 1]!, 2)} Gly` : 'none'}
+              sub="light sent from beyond never arrives"
+              tone="slow"
+            />
+            <Readout label="Widest the cone gets" value={`${fix(Math.max(...L.cone_proper_gly), 2)} Gly`} sub="proper distance, then" tone="light" />
+          </Readouts>
+        )}
+      </Section>
       <Notes>
         <Tex block>{String.raw`\Delta t_{\text{obs}} = (1+z)\,\Delta t_{\text{emit}},\qquad t(z)=\int_z^\infty \frac{dz'}{(1+z')H(z')},\qquad H(z)=H_0\sqrt{\Omega_r(1+z)^4+\Omega_m(1+z)^3+\Omega_k(1+z)^2+\Omega_\Lambda}`}</Tex>
         <p>

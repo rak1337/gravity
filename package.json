@@ -1,5 +1,5 @@
 {
-  "name": "time-dilation",
+  "name": "gravity",
   "private": true,
   "type": "module",
   "workspaces": [
@@ -7,11 +7,12 @@
     "apps/*"
   ],
   "scripts": {
-    "dev": "npm run build:wasm && npm run dev -w @td/lab",
-    "build": "npm run build:wasm && npm run build -w @td/lab",
+    "dev": "npm run build:wasm && npm run dev -w @gravity/lab",
+    "preview": "npm run preview -w @gravity/lab",
+    "build": "npm run build:wasm && npm run build -w @gravity/lab",
     "build:wasm": "node scripts/build-wasm.mjs",
     "check": "cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings && npm test && npm run typecheck",
-    "test": "cargo test --workspace --locked && npm run build:wasm && npm test -w @td/engine",
+    "test": "cargo test --workspace --locked && npm run build:wasm && npm test -w @gravity/engine",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {

@@ -1,6 +1,6 @@
 import { type ReactNode, useId, useMemo } from 'react'
 import katex from 'katex'
-import type { EngineErrorShape, Evidence } from '@td/engine'
+import type { EngineErrorShape, Evidence } from '@gravity/engine'
 
 /** A slider over a linear or logarithmic range; the value is always in real units. */
 export function Slider(p: {
@@ -111,6 +111,7 @@ export function Toggle(p: { label: string; on: boolean; onChange: (v: boolean) =
 const EVIDENCE: Record<Evidence, string> = {
   exact: 'Closed form in the stated metric; limited only by f64 rounding.',
   '1PN': 'First post-Newtonian (weak-field) approximation; good to ~1e-16 near Earth.',
+  leading: 'Lowest order in a systematic expansion (here the quadrupole formula); higher orders shift the details.',
   numerical: 'Integrated numerically; the engine reports an error check alongside.',
 }
 

@@ -8,7 +8,7 @@ target/
 !.env.example
 *.log
 # Built from crates/ by `npm run build:wasm`
-packages/engine/td.wasm
+packages/engine/gravity.wasm
 # Skill-hub installs are symlinks into the local hub
 .agent-skills/
 .agents/skills/

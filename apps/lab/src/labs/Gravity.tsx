@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
-import type { Body } from '@td/engine'
+import type { Body } from '@gravity/engine'
 import { fit, useEngine, useFrame, useLatest, usePersist, useSize, reducedMotion } from '../lib/hooks.ts'
 import { duration, fix, length, sci, signed, speed } from '../lib/format.ts'
 import { LabHead, Notes, Problem, Readout, Readouts, Section, Seg, Select, Slider, Tag, Tex } from '../lib/ui.tsx'

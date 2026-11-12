@@ -1,14 +1,14 @@
 {
-  "name": "@td/engine",
+  "name": "@gravity/engine",
   "version": "0.1.0",
   "private": true,
-  "description": "The TimeDilation relativity engine (Rust, compiled to WebAssembly) with a typed JSON protocol.",
+  "description": "The Gravity relativity engine (Rust, compiled to WebAssembly) with a typed JSON protocol.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./td.wasm": "./td.wasm"
+    "./gravity.wasm": "./gravity.wasm"
   },
-  "files": ["src", "td.wasm"],
+  "files": ["src", "gravity.wasm"],
   "scripts": {
     "test": "node --test test/*.test.ts"
   },

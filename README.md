@@ -1,6 +1,6 @@
-# Proper Time
+# Gravity
 
-A relativity laboratory for learning about time dilation and for researching it. The physics engine
+Math first, engine second, light third. A relativity laboratory for learning about time dilation and for researching it. The physics engine
 is written in Rust with no dependencies and runs in the browser as WebAssembly. The interface is
 React and TypeScript, with canvas and WebGL2 visuals. Every number the interface shows comes from
 the engine, and the engine also runs from the command line, so any figure can be rebuilt in a script.
@@ -31,11 +31,15 @@ npm install
 npm run dev
 ```
 
-`npm run dev` builds the engine to `packages/engine/td.wasm` and starts Vite. Other scripts:
+`npm run dev` builds the engine to `packages/engine/gravity.wasm` and starts Vite at
+http://127.0.0.1:5190.
+
+Other scripts:
 
 | Script | Does |
 | --- | --- |
 | `npm run build` | Production build of the lab into `apps/lab/dist` |
+| `npm run preview` | Serves that build at http://127.0.0.1:5190 |
 | `npm test` | Rust tests, a wasm build, and the TypeScript engine tests |
 | `npm run typecheck` | TypeScript, no emit |
 | `npm run check` | rustfmt, clippy with warnings as errors, tests and typecheck |
@@ -45,7 +49,7 @@ npm run dev
 Requests are JSON objects with an `op` and its arguments:
 
 ```bash
-echo '{"op":"kerr.solve","hours_per_years":7}' | cargo run -q -p td-cli
+echo '{"op":"kerr.solve","hours_per_years":7}' | cargo run -q -p gravity-cli
 ```
 
 Every response is `{"ok": true, "result": {...}}` or
@@ -65,10 +69,10 @@ Time, on the geoid or on the ellipsoid.
 ## Layout
 
 ```
-crates/td-core   physics and the JSON protocol (no dependencies)
-crates/td-wasm   C-ABI bridge for wasm32
-crates/td-cli    stdin/stdout front end
-packages/engine  @td/engine: loads td.wasm in a Web Worker
-apps/lab         the React labs
-scripts          wasm build
+crates/gravity-core  physics and the JSON protocol (no dependencies)
+crates/gravity-wasm  C-ABI bridge for wasm32
+crates/gravity-cli   stdin/stdout front end
+packages/engine      @gravity/engine: loads gravity.wasm in a Web Worker
+apps/lab             the React labs
+scripts              wasm build
 ```

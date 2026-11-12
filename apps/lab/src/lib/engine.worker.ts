@@ -1,5 +1,5 @@
 // Runs the engine off the main thread so dragging never waits on computation.
-import { EngineError, loadEngine } from '@td/engine'
+import { EngineError, loadEngine } from '@gravity/engine'
 
 const ready = loadEngine()
 

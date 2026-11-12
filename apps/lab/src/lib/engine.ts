@@ -1,5 +1,5 @@
 // Client side of the engine worker: typed requests, and a latest-wins channel for live inputs.
-import type { EngineErrorShape, Op, RequestOf, ResultOf } from '@td/engine'
+import type { EngineErrorShape, Op, RequestOf, ResultOf } from '@gravity/engine'
 
 type Reply = { id: number; ok: true; result: unknown; ms: number } | { id: number; ok: false; error: EngineErrorShape; ms: number }
 

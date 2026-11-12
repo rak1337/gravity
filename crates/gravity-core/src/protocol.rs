@@ -2,7 +2,8 @@
 //! `{"op": "...", ...args}` → `{"ok": true, "result": {...}}` or
 //! `{"ok": false, "error": {"kind": "...", "message": "..."}}`.
 //! Every result carries `"model"` (what was computed) and `"kind"`: `exact` (closed form in
-//! the stated metric), `1PN` (first post-Newtonian), or `numerical` (integrated, with an
+//! the stated metric), `1PN` (first post-Newtonian), `leading` (lowest order in an expansion,
+//! such as the quadrupole formula), or `numerical` (integrated, with an
 //! error estimate).
 
 use crate::bodies::{self, BODIES};
@@ -12,7 +13,7 @@ use crate::error::{Error, Res};
 use crate::geodesic::{self, Kind, Limits, Start};
 use crate::json::{self, Json};
 use crate::num::{Rate, linspace, logspace};
-use crate::{cosmo, gr, kerr, scenarios, sr};
+use crate::{cosmo, frontiers, gr, horizon, kerr, scenarios, sr};
 
 pub const VERSION: &str = "1.0";
 const MAX_REQUEST: usize = 1 << 20;
@@ -831,6 +832,223 @@ fn dispatch(j: &Json) -> Res<Json> {
                 .build())
         }
 
+        "kerr.shadow" => {
+            let s = spin_arg(&a)?;
+            let inc = a.or("inclination_deg", 90.0)?;
+            let n = a.count("n", 180, MAX_POINTS / 2)?;
+            let sh = kerr::shadow(s, inc.to_radians(), n)?;
+            // θ_g = GM/(c² D) in µas for the two Event Horizon Telescope targets.
+            let theta_g = |m_solar: f64, d_m: f64| {
+                m_solar * consts::GM_SUN / consts::C2 / d_m * 180.0 / std::f64::consts::PI * 3.6e9
+            };
+            let target = |name: &str, m: f64, d_m: f64, ring: f64, err: f64| {
+                let tg = theta_g(m, d_m);
+                Json::obj()
+                    .set("name", name)
+                    .set("mass_solar", m)
+                    .set("distance_m", d_m)
+                    .set("theta_g_uas", tg)
+                    .set("predicted_uas", sh.area_diameter * tg)
+                    .set("eht_ring_uas", ring)
+                    .set("eht_error_uas", err)
+                    .build()
+            };
+            Ok(Json::obj()
+                .set("spin", s.a)
+                .set("inclination_deg", inc)
+                .set("alpha", arr(sh.alpha.iter().copied()))
+                .set("beta", arr(sh.beta.iter().copied()))
+                .set("width", sh.width)
+                .set("height", sh.height)
+                .set("shift", sh.shift)
+                .set("area_diameter", sh.area_diameter)
+                .set("schwarzschild_diameter", 2.0 * 27f64.sqrt())
+                .set(
+                    "targets",
+                    Json::Arr(vec![
+                        // M87*: 6.5e9 M☉ at 16.8 Mpc; EHT 2019 ring 42 ± 3 µas.
+                        target("M87*", 6.5e9, 16.8 * consts::MPC, 42.0, 3.0),
+                        // Sgr A*: 4.0e6 M☉ at 8.15 kpc; EHT 2022 ring 51.8 ± 2.3 µas.
+                        target("Sgr A*", 4.0e6, 8.15e3 * consts::PC, 51.8, 2.3),
+                    ]),
+                )
+                .set("units", "G = c = M = 1 (α, β); µas for targets")
+                .set(
+                    "model",
+                    "Kerr critical curve (Bardeen 1973) for a distant observer; the EHT ring is the emission ring, which tracks the critical curve to ~10%",
+                )
+                .set("kind", "exact")
+                .build())
+        }
+        "kerr.infall" => {
+            let s = spin_arg(&a)?;
+            let r0 = a.or("r_start", 20.0)?;
+            let n = a.count("n", 240, MAX_POINTS)?;
+            let pts = kerr::infall(s, r0, n)?;
+            let (rp, rm) = kerr::horizons(s);
+            let col = |f: &dyn Fn(&kerr::FallPoint) -> f64| arr(pts.iter().map(f));
+            let m = a.or("mass_solar", 1.0)?;
+            if !(m > 0.0) {
+                return Err(Error::domain("`mass_solar` must be positive"));
+            }
+            Ok(Json::obj()
+                .set("spin", s.a)
+                .set("r_start", r0)
+                .set("r", col(&|p| p.r))
+                .set("tau", col(&|p| p.tau))
+                .set("t", col(&|p| p.t))
+                .set("phi", col(&|p| p.phi))
+                .set("rate", col(&|p| p.rate))
+                .set("v_zamo", col(&|p| p.v_zamo))
+                .set("tau_to_horizon", kerr::fall_tau(s, r0, rp))
+                .set("tau_to_inner_horizon", kerr::fall_tau(s, r0, rm))
+                .set("tau_to_singularity", kerr::fall_tau(s, r0, 0.0))
+                .set("horizon_outer", rp)
+                .set("horizon_inner", rm)
+                .set("mass_solar", m)
+                .set("time_unit_s", m * consts::GM_SUN / (consts::C2 * C))
+                .set("units", "G = c = M = 1; multiply times by time_unit_s for seconds")
+                .set(
+                    "model",
+                    "Kerr equatorial plunge from rest at infinity (E = 1, L = 0); speed measured by the local ZAMO",
+                )
+                .set("kind", "numerical")
+                .build())
+        }
+
+        // ── Through the horizon (Painlevé–Gullstrand rain frame) ──
+        "horizon.fall" => {
+            let r0 = a.or("r_start", 30.0)?;
+            let r1 = a.or("r_end", 0.03)?;
+            let n = a.count("n", 1200, MAX_POINTS)?;
+            let m = a.or("mass_solar", 10.0)?;
+            if !(m > 0.0) {
+                return Err(Error::domain("`mass_solar` must be positive"));
+            }
+            let len = a.or("body_m", 2.0)?;
+            if !(len > 0.0) {
+                return Err(Error::domain("`body_m` must be positive"));
+            }
+            let pts = horizon::fall(r0, r1, n)?;
+            let col = |f: &dyn Fn(&horizon::FallPoint) -> f64| arr(pts.iter().map(f));
+            Ok(Json::obj()
+                .set("r_start", r0)
+                .set("r", col(&|p| p.r))
+                .set("tau", col(&|p| p.tau))
+                .set("tau_left", col(&|p| p.tau_left))
+                .set("beta", col(&|p| p.beta))
+                .set("out_light", col(&|p| p.out_light))
+                .set("in_light", col(&|p| -1.0 - p.beta))
+                .set("sky_up", col(&|p| p.sky_up))
+                .set("t", col(&|p| p.t))
+                .set("tidal_g", col(&|p| horizon::tidal_g(m, p.r, len)))
+                .set("tau_to_horizon", horizon::tau_left(r0) - horizon::tau_left(2.0))
+                .set("tau_horizon_to_singularity", horizon::tau_left(2.0))
+                .set("tidal_g_at_horizon", horizon::tidal_g(m, 2.0, len))
+                .set("r_tidal_10g", horizon::tidal_radius(m, 10.0, len))
+                .set("r_tidal_1000g", horizon::tidal_radius(m, 1000.0, len))
+                .set("body_m", len)
+                .set("mass_solar", m)
+                .set("time_unit_s", horizon::time_unit(m))
+                .set("units", "G = c = M = 1; multiply times by time_unit_s for seconds")
+                .set(
+                    "model",
+                    "Schwarzschild, Painlevé–Gullstrand coordinates; radial fall from rest at infinity (rain frame); t is Schwarzschild time, null inside the horizon",
+                )
+                .set("kind", "exact")
+                .build())
+        }
+        "horizon.beacon" => {
+            let r0 = a.or("r_start", 10.0)?;
+            let ro = a.or("r_obs", 1e6)?;
+            let n = a.count("n", 600, MAX_POINTS)?;
+            let m = a.or("mass_solar", 10.0)?;
+            if !(m > 0.0) {
+                return Err(Error::domain("`mass_solar` must be positive"));
+            }
+            let pts = horizon::beacon(r0, ro, n)?;
+            let col = |f: &dyn Fn(&horizon::BeaconPoint) -> f64| arr(pts.iter().map(f));
+            let fade = |g: f64| horizon::beacon_time_at(&pts, g.ln()).unwrap_or(f64::NAN);
+            Ok(Json::obj()
+                .set("r_start", r0)
+                .set("r_obs", ro)
+                .set("tau", col(&|p| p.tau))
+                .set("r", col(&|p| p.r))
+                .set("t_obs", col(&|p| p.t_obs))
+                .set("ln_g", col(&|p| p.ln_g))
+                .set("efold", 4.0)
+                .set("tau_to_horizon", horizon::tau_left(r0) - horizon::tau_left(2.0))
+                .set("t_g_0p1", fade(0.1))
+                .set("t_g_1em3", fade(1e-3))
+                .set("t_g_1em6", fade(1e-6))
+                .set("mass_solar", m)
+                .set("time_unit_s", horizon::time_unit(m))
+                .set("units", "G = c = M = 1; multiply times by time_unit_s for seconds")
+                .set(
+                    "model",
+                    "Schwarzschild; rain beacon sending radially outward light to a static observer at r_obs; g = (1 − β)/√(1 − 2/r_obs)",
+                )
+                .set("kind", "exact")
+                .build())
+        }
+        "horizon.flash" => {
+            let n_rays = a.count("n_rays", 96, 256)?;
+            let n_t = a.count("n_t", 90, 240)?;
+            let f = horizon::flash(a.num("x")?, a.num("y")?, n_rays, a.or("t_max", 30.0)?, n_t)?;
+            let river: Vec<f64> = logspace(0.05, 200.0, 160).collect();
+            Ok(Json::obj()
+                .set("n_rays", n_rays as f64)
+                .set("t", arr(f.t.iter().copied()))
+                .set("xy", Json::Arr(f.xy.into_iter().map(arr).collect()))
+                .set("shift", Json::Arr(f.shift.into_iter().map(arr).collect()))
+                .set("null_error", f.null_error)
+                .set("river_r", arr(river.iter().copied()))
+                .set("river_beta", arr(river.iter().map(|&r| horizon::beta(r))))
+                .set("units", "G = c = M = 1; T is rain-observer time")
+                .set(
+                    "model",
+                    "Schwarzschild null geodesics in Painlevé–Gullstrand coordinates, emitted isotropically in the rain frame; RK4 on the Hamiltonian; shift = E measured by a local rain observer",
+                )
+                .set("kind", "numerical")
+                .build())
+        }
+        "horizon.lightcones" => {
+            let r_max = a.or("r_max", 8.0)?;
+            let t_max = a.or("t_max", 10.0)?;
+            if !(r_max > 2.5 && r_max <= 100.0 && t_max > 0.0 && t_max <= 200.0) {
+                return Err(Error::domain("Need 2.5 < r_max ≤ 100 and 0 < t_max ≤ 200"));
+            }
+            let n = a.count("n", 9, 40)?;
+            let starts: Vec<f64> = linspace(0.5, r_max, n).collect();
+            let tracks = |dir: i32| {
+                Json::Arr(
+                    starts
+                        .iter()
+                        .map(|&r0| {
+                            let tr = horizon::radial(r0, dir, t_max, r_max * 1.5);
+                            Json::obj().set("r", arr(tr.r)).set("t", arr(tr.t)).build()
+                        })
+                        .collect(),
+                )
+            };
+            let grid: Vec<f64> = linspace(0.25, r_max, 4 * n).collect();
+            Ok(Json::obj()
+                .set("starts", arr(starts.iter().copied()))
+                .set("outgoing", tracks(1))
+                .set("ingoing", tracks(-1))
+                .set("rain", tracks(0))
+                .set("grid_r", arr(grid.iter().copied()))
+                .set("slope_out", arr(grid.iter().map(|&r| horizon::one_minus_beta(r))))
+                .set("slope_in", arr(grid.iter().map(|&r| -1.0 - horizon::beta(r))))
+                .set("units", "G = c = M = 1; T is rain-observer time")
+                .set(
+                    "model",
+                    "Radial null rays and rain worldlines of Schwarzschild in Painlevé–Gullstrand coordinates: dr/dT = ±1 − √(2/r)",
+                )
+                .set("kind", "numerical")
+                .build())
+        }
+
         // ── Geodesics ──
         "geodesic.schwarzschild" => {
             let kind = if a.str("kind") == Some("null") {
@@ -939,6 +1157,257 @@ fn dispatch(j: &Json) -> Res<Json> {
                     rows.first().map(|r| r.age_now_gyr).unwrap_or(f64::NAN),
                 )
                 .set("kind", "numerical")
+                .build())
+        }
+
+        "cosmo.lightcone" => {
+            let m = model_arg(&a)?;
+            let n = a.count("n", 240, 2000)?;
+            let zs = match a.0.get("z_marks") {
+                Some(Json::Arr(v)) => v.iter().filter_map(Json::as_f64).collect(),
+                _ => vec![1.0, 3.0, 10.0, 1089.9],
+            };
+            if zs.len() > 16 {
+                return Err(Error::invalid("At most 16 z_marks"));
+            }
+            let lc = cosmo::light_cone(m, a.or("a_max", 4.0)?, n, &zs)?;
+            let gal = Json::Arr(
+                lc.galaxies
+                    .iter()
+                    .map(|g| {
+                        Json::obj()
+                            .set("z", g.z)
+                            .set("comoving_gly", g.comoving_gly)
+                            .set("t_emit_gyr", g.t_emit_gyr)
+                            .set("eta_emit_gyr", g.eta_emit_gyr)
+                            .set("proper_emit_gly", g.proper_emit_gly)
+                            .set("proper_gly", arr(g.proper_gly.iter().copied()))
+                            .build()
+                    })
+                    .collect(),
+            );
+            Ok(Json::obj()
+                .set("a", arr(lc.a.iter().copied()))
+                .set("t_gyr", arr(lc.t_gyr.iter().copied()))
+                .set("eta_gyr", arr(lc.eta_gyr.iter().copied()))
+                .set(
+                    "hubble_proper_gly",
+                    arr(lc.hubble_proper_gly.iter().copied()),
+                )
+                .set(
+                    "hubble_comoving_gly",
+                    arr(lc.hubble_comoving_gly.iter().copied()),
+                )
+                .set(
+                    "particle_proper_gly",
+                    arr(lc.particle_proper_gly.iter().copied()),
+                )
+                .set(
+                    "event_comoving_gly",
+                    arr(lc.event_comoving_gly.iter().copied()),
+                )
+                .set("event_proper_gly", arr(lc.event_proper_gly.iter().copied()))
+                .set("cone_n", lc.cone_n as f64)
+                .set(
+                    "cone_comoving_gly",
+                    arr(lc.cone_comoving_gly.iter().copied()),
+                )
+                .set("cone_proper_gly", arr(lc.cone_proper_gly.iter().copied()))
+                .set("age_now_gyr", lc.age_now_gyr)
+                .set("eta_now_gyr", lc.eta_now_gyr)
+                .set("eta_end_gyr", lc.eta_end_gyr.map_or(Json::Null, Json::Num))
+                .set("galaxies", gal)
+                .set("model", "FLRW, Davis–Lineweaver light cone")
+                .set("kind", "numerical")
+                .build())
+        }
+
+        // ── Frontiers: hypotheses and beyond-GR ──
+        "ppn.tests" => {
+            let (gamma, beta, theory) = match a.opt("omega_bd")? {
+                Some(w) => (frontiers::brans_dicke_gamma(w)?, 1.0, "Brans–Dicke"),
+                None => (a.or("gamma", 1.0)?, a.or("beta", 1.0)?, "PPN"),
+            };
+            let p = frontiers::ppn(gamma, beta)?;
+            let bounds: Vec<Json> = frontiers::BOUNDS
+                .iter()
+                .map(|b| {
+                    let v = b.a * (gamma - 1.0) + b.b * (beta - 1.0);
+                    Json::obj()
+                        .set("name", b.name)
+                        .set("a", b.a)
+                        .set("b", b.b)
+                        .set("value", b.value)
+                        .set("sigma", b.sigma)
+                        .set("source", b.source)
+                        .set("predicted", v)
+                        .set("pull", (v - b.value) / b.sigma)
+                        .build()
+                })
+                .collect();
+            let gr = frontiers::ppn(1.0, 1.0)?;
+            Ok(Json::obj()
+                .set("gamma", p.gamma)
+                .set("beta", p.beta)
+                .set("theory", theory)
+                .set("deflection_arcsec", p.deflection_arcsec)
+                .set("shapiro_us", p.shapiro_us)
+                .set("perihelion_arcsec_cy", p.perihelion_arcsec_cy)
+                .set("nordtvedt_eta", p.nordtvedt_eta)
+                .set("llr_range_m", p.llr_range_m)
+                .set(
+                    "gr",
+                    Json::obj()
+                        .set("deflection_arcsec", gr.deflection_arcsec)
+                        .set("shapiro_us", gr.shapiro_us)
+                        .set("perihelion_arcsec_cy", gr.perihelion_arcsec_cy)
+                        .build(),
+                )
+                .set("bounds", Json::Arr(bounds))
+                .set("model", "Parametrized post-Newtonian metric, solar system")
+                .set("kind", "1PN")
+                .build())
+        }
+        "warp.alcubierre" => {
+            let v = a.or("v", 2.0)?;
+            let sigma = a.or("sigma", 8.0)?;
+            let n = a.count("n", 96, 256)?;
+            let w = frontiers::alcubierre(v, sigma, n, a.or("extent", 2.5)?)?;
+            let r_m = a.or("radius_m", 100.0)?;
+            let e_j = w.total_energy * consts::C2 * consts::C2 * r_m / consts::G;
+            Ok(Json::obj()
+                .set("x", arr(w.x))
+                .set("rho", arr(w.rho))
+                .set("york", arr(w.york))
+                .set("energy", arr(w.energy))
+                .set("total_energy", w.total_energy)
+                .set("total_energy_error", w.total_energy_error)
+                .set("total_energy_j", e_j)
+                .set("mass_equivalent_kg", e_j / consts::C2)
+                .set("mass_equivalent_suns", e_j / consts::C2 / consts::M_SUN)
+                .set("horizon", w.horizon.map(|(f, b)| arr([f, b])))
+                .set("ship", rate_json(Rate::ONE))
+                .set("units", "R = 1, c = 1; energy density in c⁴/(G R²)")
+                .set("model", "Alcubierre 1994 metric, Eulerian observers")
+                .set("kind", "numerical")
+                .build())
+        }
+        "wormhole.timemachine" => {
+            let n = a.count("n", 200, MAX_POINTS)?;
+            let m = frontiers::time_machine(
+                a.or("beta", 0.8)?,
+                a.or("trip_yr", 10.0)?,
+                a.or("separation_ly", 1.0)?,
+                n,
+            )?;
+            let (l, r, z) = frontiers::ellis_embedding(a.count("embed_n", 80, 512)?, 4.0);
+            Ok(Json::obj()
+                .set("gamma", m.kin.gamma)
+                .set("offset_yr", m.offset_yr)
+                .set("reach_back_yr", m.reach_back_yr)
+                .set("time_machine", m.reach_back_yr > 0.0)
+                .set("chronology_horizon_yr", m.chronology_horizon_yr)
+                .set("t", arr(m.t))
+                .set("x", arr(m.x))
+                .set("tau", arr(m.tau))
+                .set("embed_l", arr(l))
+                .set("embed_r", arr(r))
+                .set("embed_z", arr(z))
+                .set("moving_mouth", rate_json(m.kin.rate))
+                .set(
+                    "model",
+                    "Morris–Thorne–Yurtsever 1988, short throat, flat outside",
+                )
+                .set("kind", "exact")
+                .build())
+        }
+        "hawking.evaporate" => {
+            let mass = match (a.opt("mass_kg")?, a.opt("mass_solar")?) {
+                (Some(m), _) => m,
+                (_, Some(s)) => s * consts::M_SUN,
+                _ => 1e12,
+            };
+            let h = frontiers::hawking(mass)?;
+            let n = a.count("n", 160, MAX_POINTS)?;
+            let ms = frontiers::mass_grid(n);
+            let curve: Vec<_> = ms
+                .iter()
+                .filter_map(|&m| frontiers::hawking(m).ok())
+                .collect();
+            // Fraction of the lifetime still to run: uniform down to 10 %, then logarithmic,
+            // so the last instants (where nearly all the change happens) are resolved down to
+            // 10⁻⁵ M₀. Carried as time left, never as 1 − s, to keep the tail exact.
+            let left: Vec<f64> = linspace(1.0, 0.1, 60)
+                .chain((1..=60).map(|k| 0.1 * 10f64.powf(-14.0 * k as f64 / 60.0)))
+                .chain(std::iter::once(0.0))
+                .collect();
+            Ok(Json::obj()
+                .set("mass_kg", h.mass_kg)
+                .set("temperature_k", h.temperature_k)
+                .set("lifetime_s", h.lifetime_s)
+                .set("lifetime_yr", h.lifetime_s / YEAR)
+                .set("luminosity_w", h.luminosity_w)
+                .set("surface_gravity", h.surface_gravity)
+                .set("horizon_m", h.horizon_m)
+                .set("unruh_check_k", frontiers::unruh(h.surface_gravity))
+                .set("cmb_k", frontiers::T_CMB)
+                .set("cmb_balance_kg", frontiers::cmb_balance_mass())
+                .set("evaporating_now_kg", frontiers::evaporating_now_mass())
+                .set("age_universe_s", frontiers::AGE_UNIVERSE)
+                .set("curve_mass", arr(curve.iter().map(|c| c.mass_kg)))
+                .set(
+                    "curve_temperature",
+                    arr(curve.iter().map(|c| c.temperature_k)),
+                )
+                .set("curve_lifetime", arr(curve.iter().map(|c| c.lifetime_s)))
+                .set(
+                    "history_t",
+                    arr(left.iter().map(|&f| (1.0 - f) * h.lifetime_s)),
+                )
+                .set("history_left", arr(left.iter().map(|&f| f * h.lifetime_s)))
+                .set("history_m", arr(left.iter().map(|&f| mass * f.cbrt())))
+                .set(
+                    "model",
+                    "Semiclassical Hawking radiation, photons only (Page 1976 factor omitted)",
+                )
+                .set("kind", "exact")
+                .build())
+        }
+        "unruh.temperature" => {
+            let acc = a.num("accel")?;
+            if !(acc > 0.0) {
+                return Err(Error::domain("Acceleration must be positive"));
+            }
+            Ok(Json::obj()
+                .set("accel", acc)
+                .set("temperature_k", frontiers::unruh(acc))
+                .set("model", "Unruh effect, uniformly accelerated detector")
+                .set("kind", "exact")
+                .build())
+        }
+        "gw.chirp" => {
+            let c = frontiers::chirp(
+                a.or("m1", 36.0)?,
+                a.or("m2", 29.0)?,
+                a.or("f_low", 20.0)?,
+                a.or("distance_mpc", 410.0)?,
+                a.count("cycles", 40, 256)?,
+            )?;
+            Ok(Json::obj()
+                .set("chirp_mass_solar", c.chirp_mass_solar)
+                .set("f_isco", c.f_isco)
+                .set("time_in_band_s", c.time_in_band_s)
+                .set("cycles_in_band", c.cycles_in_band)
+                .set("peak_strain", c.peak_strain)
+                .set("arm_change_m", c.arm_change_m)
+                .set("t", arr(c.t))
+                .set("h_plus", arr(c.h_plus))
+                .set("freq", arr(c.freq))
+                .set(
+                    "model",
+                    "Quadrupole inspiral, face-on, stopped at the Schwarzschild ISCO",
+                )
+                .set("kind", "leading")
                 .build())
         }
 
@@ -1080,6 +1549,30 @@ pub const OPS: &[(&str, &str)] = &[
         "Spin needed for a given ISCO time dilation (Miller's planet)",
     ),
     (
+        "kerr.shadow",
+        "Shadow outline (critical curve) at any spin and inclination, against EHT rings",
+    ),
+    (
+        "kerr.infall",
+        "Proper and far-away time for a plunge from rest at infinity",
+    ),
+    (
+        "horizon.fall",
+        "Rain-frame fall through the Schwarzschild horizon to the singularity",
+    ),
+    (
+        "horizon.beacon",
+        "What a distant observer receives from a beacon falling to the horizon",
+    ),
+    (
+        "horizon.flash",
+        "Light flash emitted in the rain frame, inside or outside the horizon",
+    ),
+    (
+        "horizon.lightcones",
+        "Radial light rays and rain worldlines in Painlevé–Gullstrand coordinates",
+    ),
+    (
         "geodesic.schwarzschild",
         "Integrate a timelike or null equatorial geodesic",
     ),
@@ -1092,6 +1585,34 @@ pub const OPS: &[(&str, &str)] = &[
         "Age, lookback, distances and dilation at redshift z",
     ),
     ("cosmo.curve", "Cosmological quantities against redshift"),
+    (
+        "cosmo.lightcone",
+        "Past light cone, Hubble sphere and horizons against cosmic time",
+    ),
+    (
+        "ppn.tests",
+        "Solar-system tests against PPN γ, β or Brans–Dicke ω, with bounds",
+    ),
+    (
+        "warp.alcubierre",
+        "Alcubierre bubble: York time, energy density, total energy",
+    ),
+    (
+        "wormhole.timemachine",
+        "Wormhole time machine from a moving mouth's clock lag",
+    ),
+    (
+        "hawking.evaporate",
+        "Hawking temperature, lifetime and evaporation curves",
+    ),
+    (
+        "unruh.temperature",
+        "Unruh temperature of an accelerated detector",
+    ),
+    (
+        "gw.chirp",
+        "Compact-binary inspiral waveform at quadrupole order",
+    ),
     ("scenarios", "Worked comparisons across the universe"),
 ];
 
@@ -1124,17 +1645,59 @@ mod tests {
             r#"{"op":"kerr.properties","spin":0.9,"n":10}"#,
             r#"{"op":"kerr.rate","spin":0.9,"r":5,"observer":"zamo"}"#,
             r#"{"op":"kerr.solve","hours_per_years":7}"#,
+            r#"{"op":"kerr.shadow","spin":0.9,"inclination_deg":17,"n":20}"#,
+            r#"{"op":"kerr.infall","spin":0.5,"r_start":12,"n":20}"#,
+            r#"{"op":"horizon.fall","r_start":20,"n":40}"#,
+            r#"{"op":"horizon.beacon","r_start":10,"n":40}"#,
+            r#"{"op":"horizon.flash","x":1.5,"y":0,"n_rays":16,"t_max":5,"n_t":10}"#,
+            r#"{"op":"horizon.lightcones","n":4}"#,
             r#"{"op":"geodesic.schwarzschild","r":10,"beta_phi":0.4,"n":50,"max_tau":200}"#,
             r#"{"op":"lensing.deflection","n":10}"#,
             r#"{"op":"cosmo.at","z":2}"#,
             r#"{"op":"cosmo.curve","n":10}"#,
+            r#"{"op":"cosmo.lightcone","n":20,"z_marks":[2]}"#,
             r#"{"op":"scenarios"}"#,
+            r#"{"op":"ppn.tests","omega_bd":500}"#,
+            r#"{"op":"warp.alcubierre","v":2,"n":16}"#,
+            r#"{"op":"wormhole.timemachine","beta":0.9,"n":10}"#,
+            r#"{"op":"hawking.evaporate","mass_kg":1e11,"n":10}"#,
+            r#"{"op":"unruh.temperature","accel":9.8}"#,
+            r#"{"op":"gw.chirp","m1":10,"m2":10,"cycles":10}"#,
         ];
         for r in reqs {
             let out = handle(r);
             assert!(out.starts_with(r#"{"ok":true"#), "{r} → {out}");
         }
         assert_eq!(reqs.len(), super::OPS.len() - 1);
+    }
+
+    #[test]
+    fn evaporation_history_resolves_the_end() {
+        let out =
+            crate::json::parse(&handle(r#"{"op":"hawking.evaporate","mass_kg":1e12}"#)).unwrap();
+        let r = out.get("result").unwrap();
+        let col = |k: &str| -> Vec<f64> {
+            match r.get(k).unwrap() {
+                crate::json::Json::Arr(v) => v.iter().map(|x| x.as_f64().unwrap()).collect(),
+                _ => panic!("{k} is not an array"),
+            }
+        };
+        let (m, left, t) = (col("history_m"), col("history_left"), col("history_t"));
+        let life = r.get("lifetime_s").unwrap().as_f64().unwrap();
+        let n = m.len();
+        assert_eq!(left.len(), n);
+        assert!(
+            m.windows(2).all(|w| w[1] < w[0]),
+            "mass must fall monotonically"
+        );
+        assert!(
+            t.windows(2).all(|w| w[1] >= w[0]),
+            "time must not run backwards"
+        );
+        // The point before the end keeps 10⁻⁵ of the mass and about 10⁻¹⁵ of the lifetime.
+        assert!((m[n - 2] / 1e12 - 1e-5).abs() < 1e-9);
+        assert!((left[n - 2] / life - 1e-15).abs() < 1e-24);
+        assert_eq!(m[n - 1], 0.0);
     }
 
     #[test]

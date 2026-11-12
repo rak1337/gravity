@@ -68,7 +68,7 @@ let shared: Promise<Engine> | undefined
 /** The default engine, compiled once from the wasm that ships beside this module. */
 export function loadEngine(): Promise<Engine> {
   shared ??= (async () => {
-    const url = new URL('../td.wasm', import.meta.url)
+    const url = new URL('../gravity.wasm', import.meta.url)
     if (url.protocol === 'file:') {
       const { readFile } = await import('node:fs/promises')
       return createEngine(await WebAssembly.compile(await readFile(url)))

@@ -5,6 +5,7 @@ import { LabHead, Notes, Problem, Readout, Readouts, Section, Slider, Tag, Tex, 
 import { Plot } from '../lib/Plot.tsx'
 import { INK, blackbody, rgb } from '../lib/color.ts'
 import { stars } from '../lib/sky.ts'
+import { Flight } from './Flight.tsx'
 
 /** Speeds are held as k = γ − 1 (kinetic energy over rest energy): exact from walking pace to cosmic rays. */
 const fromBeta = (b: number) => {
@@ -43,11 +44,12 @@ export default function Speed() {
         lede={
           <>
             Motion alone slows a clock by the Lorentz factor γ. At walking pace that is a part in 10{sup(17)}; at the
-            LHC it is seven thousand. Drag the speed and watch a light clock fall behind, and the sky crowd forward and
+            LHC it is seven thousand. Fly through a lattice of beacons at rest, then drag the speed and watch a light clock fall behind, and the sky crowd forward and
             turn blue.
           </>
         }
       />
+      <Flight k={k} setK={setK} K={K} />
       <div className="split">
         <div style={{ display: 'grid', gap: 16, minWidth: 0 }}>
           <Sky beta={beta} gamma={gamma} />

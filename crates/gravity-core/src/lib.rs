@@ -1,4 +1,4 @@
-//! td-core: a dependency-free engine for relativistic time dilation.
+//! gravity-core: a dependency-free engine for relativistic time dilation.
 //!
 //! Every clock rate is carried as ln(dτ/dt) so offsets from 1e-20 to 1 keep full precision.
 //! The JSON protocol in [`protocol`] is the only interface the apps use.
@@ -11,8 +11,10 @@ pub mod consts;
 pub mod cosmo;
 pub mod earth;
 pub mod error;
+pub mod frontiers;
 pub mod geodesic;
 pub mod gr;
+pub mod horizon;
 pub mod json;
 pub mod kerr;
 pub mod num;

@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import type { Leg, ResultOf } from '@td/engine'
+import type { Leg, ResultOf } from '@gravity/engine'
 import { fit, reducedMotion, useEngine, useFrame, useLatest, usePersist, useSize } from '../lib/hooks.ts'
 import { duration, fix, length, signed, speed } from '../lib/format.ts'
 import { LabHead, NumberField, Notes, Problem, Readout, Readouts, Section, Slider, Tag, Tex } from '../lib/ui.tsx'

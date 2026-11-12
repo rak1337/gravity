@@ -3,19 +3,19 @@
 version = 4
 
 [[package]]
-name = "td-cli"
+name = "gravity-cli"
 version = "0.1.0"
 dependencies = [
- "td-core",
+ "gravity-core",
 ]
 
 [[package]]
-name = "td-core"
+name = "gravity-core"
 version = "0.1.0"
 
 [[package]]
-name = "td-wasm"
+name = "gravity-wasm"
 version = "0.1.0"
 dependencies = [
- "td-core",
+ "gravity-core",
 ]

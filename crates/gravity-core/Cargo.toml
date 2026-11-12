@@ -1,5 +1,5 @@
 [package]
-name = "td-core"
+name = "gravity-core"
 description = "Relativistic clock engine: special and general relativity, weak-field geodesy, geodesics, Kerr, cosmology."
 version.workspace = true
 edition.workspace = true
