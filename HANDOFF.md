@@ -29,9 +29,10 @@ State on 2026-11-12. The first build is d20434d and the visual upgrade is e09d2b
   `sr.rocket` worldline from Earth to the destination, to scale. Light pulses leave Earth every Earth
   interval and the ship every ship interval, all at c, so Doppler bunching and the age gap are visible.
   Worldline helpers moved to `labs/journey/track.ts`.
-- Atlas hero (`apps/lab/src/labs/atlas/Ladder.tsx`, uncommitted): every engine scenario is a light on a
-  log ladder of |ln dτ/dt| (vertical on desktop, horizontal on phones). The chosen one runs as a clock
-  beside its reference in time-lapse at the engine's rate. Small effects show as a gap of t·offset, and
+- Atlas hero (`apps/lab/src/labs/atlas/Ladder.tsx`, uncommitted): every engine scenario is a labelled
+  point on a vertical log ladder of |ln dτ/dt|, with Earth and motion on one side and the universe on
+  the other on wide screens, and one column on narrow ones. The chosen one runs as a clock beside its
+  reference in time-lapse at the engine's rate. Small effects show as a gap of t·offset, and
   large ones as the clock's own elapsed time. Hover or tap a light, or step through the clocks by size.
 
 ## Open

@@ -69,7 +69,7 @@ export default function Atlas() {
           </>
         }
       />
-      <Ladder data={data} error={error} groups={Object.keys(GROUPS)} sel={sel} setSel={setSel} verdict={verdict} />
+      <Ladder data={data} error={error} groups={GROUPS} sel={sel} setSel={setSel} verdict={verdict} />
       <div className="split wide">
         <Section
           title="The ladder of time dilation"
