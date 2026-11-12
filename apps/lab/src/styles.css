@@ -945,7 +945,9 @@ pre.out {
 /* ── Black-hole observatory ── */
 .observatory {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
+  min-width: 0;
 }
 .obs-bar {
   display: flex;
@@ -963,6 +965,7 @@ pre.out {
   border-radius: 999px;
 }
 .scene-tab {
+  white-space: nowrap;
   font: 500 13px var(--sans);
   color: var(--ink-2);
   background: none;
@@ -1778,5 +1781,86 @@ pre.out {
   }
   .gv-eq {
     animation: none;
+  }
+}
+
+/* ── Journey voyage ── */
+.voy-clocks {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 220px));
+  gap: 12px;
+  pointer-events: none;
+}
+.voy-clocks > div {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  background: rgba(8, 11, 18, 0.72);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  backdrop-filter: blur(6px);
+}
+.voy-clocks b {
+  font: 500 22px/1.2 var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.voy-clocks i {
+  display: block;
+  height: 2px;
+  border-radius: 2px;
+  max-width: 100%;
+  opacity: 0.8;
+}
+.voy-tl {
+  right: 150px;
+}
+@media (max-width: 600px) {
+  .voy-tl {
+    right: 110px;
+  }
+  .voy-tl .muted {
+    display: none;
+  }
+  .voy-clocks b {
+    font-size: 18px;
+  }
+}
+
+/* Atlas: the clock ladder */
+.obs-stage.atl-stage {
+  height: min(66vh, 560px);
+}
+.atl-read {
+  position: absolute;
+  left: min(40%, 400px);
+  margin-left: 150px;
+  right: 0;
+  bottom: 14px;
+  padding: 0 16px;
+  display: grid;
+  gap: 2px;
+  justify-items: center;
+  text-align: center;
+  pointer-events: none;
+  text-shadow: 0 1px 6px #000;
+}
+.atl-name {
+  font-size: 13px;
+  color: var(--ink);
+}
+.atl-read b {
+  font: 400 22px/1.2 var(--serif);
+}
+@media (max-width: 699px) {
+  .obs-stage.atl-stage {
+    height: 580px;
+  }
+  .atl-read {
+    left: 0;
+    margin-left: 0;
   }
 }

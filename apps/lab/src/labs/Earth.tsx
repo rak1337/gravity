@@ -6,6 +6,7 @@ import { LabHead, NumberField, Notes, Problem, Readout, Readouts, Section, Slide
 import { Plot } from '../lib/Plot.tsx'
 import { INK } from '../lib/color.ts'
 import { downloadJson, rowsToCsv, downloadText } from '../lib/export.ts'
+import { Constellation } from './earth/Constellation.tsx'
 
 const R_E = 6371e3
 const C = 299792458
@@ -28,10 +29,11 @@ export default function Earth() {
           <>
             Satellite clocks feel two effects at once. Being higher, they sit less deep in Earth&rsquo;s gravity and run
             fast; moving at kilometres per second, they run slow. Which one wins depends on altitude, and for GPS the
-            answer is a gain of 38 microseconds a day: enough, left alone, to move your position by about 11 km a day.
+            answer is a gain of 38 microseconds a day: enough, left alone, to throw each satellite's range off by about 11 km a day.
           </>
         }
       />
+      <Constellation />
       <Orbits />
       <Height />
       <Trip />

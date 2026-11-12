@@ -1,6 +1,6 @@
 # Handoff
 
-State on 2026-11-12. The first build is commit d20434d; the visual upgrade below is uncommitted.
+State on 2026-11-12. The first build is d20434d and the visual upgrade is e09d2b3; the Earth, Journeys and Atlas heroes are uncommitted.
 
 ## Done
 
@@ -11,7 +11,7 @@ State on 2026-11-12. The first build is commit d20434d; the visual upgrade below
 - Eight labs, all checked in the browser with readouts matched against published values: GPS
   +38.6 µs/day, Hafele–Keating eastward −52.8 ns predicted (−59 ± 10 measured), Planck 2018 ages and
   distances at z = 1, Miller's planet spin.
-- Visual upgrade (uncommitted):
+- Visual upgrade (e09d2b3):
   - Black-hole observatory: GPU ray tracer of the exact Kerr geometry and the Ellis wormhole,
     with orbit, dive and wormhole scenes.
   - Speed lab flight: aberration, Doppler shift and searchlight effect.
@@ -22,10 +22,20 @@ State on 2026-11-12. The first build is commit d20434d; the visual upgrade below
   - Renamed to Gravity. The landing (`apps/lab/src/Home.tsx`) is a live ray-traced black hole
     with every lab orbiting it, linked by the equations they share. Each lab shows an engine fact.
     Opening a lab is a circular view transition from the click.
+- Earth & GPS hero (`apps/lab/src/labs/earth/Constellation.tsx`, uncommitted): the 24-satellite GPS
+  constellation to scale around a sunlit, turning Earth in time-lapse, with signals to a receiver at
+  40° N and the ISS. The HUD multiplies the engine's `earth.orbit` rates by simulated time.
+- Journeys hero (`apps/lab/src/labs/journey/Voyage.tsx`, uncommitted): the ship flies the engine's
+  `sr.rocket` worldline from Earth to the destination, to scale. Light pulses leave Earth every Earth
+  interval and the ship every ship interval, all at c, so Doppler bunching and the age gap are visible.
+  Worldline helpers moved to `labs/journey/track.ts`.
+- Atlas hero (`apps/lab/src/labs/atlas/Ladder.tsx`, uncommitted): every engine scenario is a light on a
+  log ladder of |ln dτ/dt| (vertical on desktop, horizontal on phones). The chosen one runs as a clock
+  beside its reference in time-lapse at the engine's rate. Small effects show as a gap of t·offset, and
+  large ones as the clock's own elapsed time. Hover or tap a light, or step through the clocks by size.
 
 ## Open
 
-- Journey, Atlas and Earth still use the first build's plots; they have no hero visual yet.
 - Lab state persists in localStorage; shareable URLs for a lab's setup are not done.
 - Kerr geodesics (non-equatorial orbits) are not integrated.
 - No deployment is set up. Production will be gravity.rakshak.dev, served over HTTPS only.

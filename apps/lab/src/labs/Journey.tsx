@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ResultOf } from '@gravity/engine'
 import { fit, useEngine, useFrame, usePersist, useSize, reducedMotion } from '../lib/hooks.ts'
 import { fix, sci, nines } from '../lib/format.ts'
 import { LabHead, Notes, Problem, Readout, Readouts, Section, Slider, Tag, Tex, Toggle } from '../lib/ui.tsx'
 import { Plot } from '../lib/Plot.tsx'
 import { INK } from '../lib/color.ts'
-
-type Rocket = ResultOf<'sr.rocket'>
+import { lerp, niceStep, sample, type Rocket } from './journey/track.ts'
+import { Voyage } from './journey/Voyage.tsx'
 
 const TRIPS: [string, number][] = [
   ['Proxima b', 4.2465],
@@ -15,28 +14,6 @@ const TRIPS: [string, number][] = [
   ['Galactic centre', 26670],
   ['Andromeda', 2.5e6],
 ]
-
-/** Linear interpolation of `ys` at `x` on ascending `xs`. */
-function lerp(xs: number[], ys: number[], x: number) {
-  let lo = 0
-  let hi = xs.length - 1
-  if (x <= xs[0]!) return ys[0]!
-  if (x >= xs[hi]!) return ys[hi]!
-  while (hi - lo > 1) {
-    const m = (lo + hi) >> 1
-    if (xs[m]! <= x) lo = m
-    else hi = m
-  }
-  const f = (x - xs[lo]!) / (xs[hi]! - xs[lo]!)
-  return ys[lo]! + f * (ys[hi]! - ys[lo]!)
-}
-
-function niceStep(span: number, n: number) {
-  const raw = span / n
-  const p = 10 ** Math.floor(Math.log10(raw))
-  const m = raw / p
-  return (m < 1.5 ? 1 : m < 3 ? 2 : m < 7 ? 5 : 10) * p
-}
 
 const tick = (v: number) => (Math.abs(v) >= 1e5 ? sci(v, 2) : String(Number(v.toPrecision(4))))
 const years = (y: number) => (Math.abs(y) >= 1e4 ? `${sci(y, 3)} yr` : `${fix(y, Math.abs(y) < 10 ? 2 : 1)} yr`)
@@ -68,26 +45,22 @@ export default function Journey() {
           </>
         }
       />
+      <Voyage
+        r={R}
+        at={at}
+        error={rocket.error}
+        place={TRIPS.find(([, d]) => Math.abs(d / dist - 1) < 1e-3)?.[0] ?? `${dist < 1e4 ? fix(dist, dist < 10 ? 3 : 1) : sci(dist, 3)} ly out`}
+        trips={TRIPS}
+        dist={dist}
+        setDist={setDist}
+        p={p}
+        setP={setP}
+        playing={playing}
+        setPlaying={setPlaying}
+      />
       <div className="split wide">
         <div style={{ display: 'grid', gap: 12, minWidth: 0 }}>
           <Minkowski r={R} p={p} />
-          <div className="row">
-            <button type="button" className="btn" onClick={() => setPlaying(!playing)} aria-pressed={playing}>
-              {playing ? 'Pause' : 'Play'}
-            </button>
-            <input
-              type="range"
-              min={0}
-              max={1000}
-              value={Math.round(p * 1000)}
-              onChange={(e) => {
-                setPlaying(false)
-                setP(Number(e.target.value) / 1000)
-              }}
-              style={{ flex: 1, minWidth: 160, '--u': `${p * 100}%` } as React.CSSProperties}
-              aria-label="Position along the journey (Earth time)"
-            />
-          </div>
           {at && R && (
             <Readouts>
               <Readout label="Earth clock" value={years(at.t)} />
@@ -199,13 +172,6 @@ export default function Journey() {
       </Notes>
     </div>
   )
-}
-
-function sample(R: Rocket, t: number) {
-  const x = lerp(R.t, R.x, t)
-  const tau = lerp(R.t, R.tau, t)
-  const b = lerp(R.t, R.beta, t)
-  return { t, x, tau, b, beta: Math.abs(b), gamma: lerp(R.t, R.gamma, t) }
 }
 
 function Minkowski({ r, p }: { r: Rocket | null; p: number }) {
