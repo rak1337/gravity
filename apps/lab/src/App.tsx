@@ -19,7 +19,18 @@ const LABS = [
 type LabId = (typeof LABS)[number]['id']
 type Route = LabId | 'home'
 
-const views = Object.fromEntries(LABS.map((l) => [l.id, lazy(l.load)])) as unknown as Record<LabId, LazyExoticComponent<ComponentType>>
+/**
+ * Labs whose code has arrived. A `lazy` component suspends once on first render even when its module
+ * is already loaded, and React holds a revealed fallback for up to 300 ms, so a loaded lab is rendered
+ * directly instead.
+ */
+const ready: Partial<Record<LabId, ComponentType>> = {}
+const fetchLab = (l: (typeof LABS)[number]) =>
+  l.load().then((m) => {
+    ready[l.id] = m.default as ComponentType
+    return m
+  })
+const views = Object.fromEntries(LABS.map((l) => [l.id, lazy(() => fetchLab(l))])) as unknown as Record<LabId, LazyExoticComponent<ComponentType>>
 
 const fromHash = (): Route => {
   const id = location.hash.replace(/^#\/?/, '').split('?')[0]
@@ -30,12 +41,16 @@ const IN = 'cubic-bezier(.77,0,.175,1)'
 const SETTLE = 'cubic-bezier(.32,.72,0,1)'
 let crossings = 0
 
-/** Waits (briefly) until a lazily loaded lab has replaced its loading spinner. */
+/**
+ * Waits (briefly) until a lazily loaded lab has replaced its loading spinner. It polls with timers,
+ * not animation frames: the browser renders nothing while a view transition's update runs, so a
+ * frame callback would never fire and the transition would hang until the browser aborts it.
+ */
 function settled(ms = 400) {
   const end = performance.now() + ms
   return new Promise<void>((done) => {
-    const check = () => (!document.querySelector('.loading') || performance.now() > end ? done() : requestAnimationFrame(check))
-    requestAnimationFrame(check)
+    const check = () => (!document.querySelector('.loading') || performance.now() > end ? done() : setTimeout(check, 8))
+    setTimeout(check, 0)
   })
 }
 
@@ -84,7 +99,7 @@ export function App() {
     document.querySelector('main')?.scrollTo({ top: 0 })
     if (route !== 'home') return
     // Fetch every lab once the landing has settled, so the first crossing does not wait.
-    const id = setTimeout(() => LABS.forEach((x) => void x.load()), 1500)
+    const id = setTimeout(() => LABS.forEach((x) => void fetchLab(x)), 1500)
     return () => clearTimeout(id)
   }, [route])
 
@@ -92,7 +107,7 @@ export function App() {
     const lab = LABS.find((l) => l.id === to)
     portal(
       async () => {
-        if (lab) await lab.load()
+        if (lab) await fetchLab(lab)
         flushSync(() => {
           history.pushState(null, '', to === 'home' ? '#/' : `#/${to}`)
           setRoute(to)
@@ -112,7 +127,7 @@ export function App() {
 
   if (route === 'home') return <Home doors={LABS} onEnter={(id, x, y) => go(id as LabId, x, y)} />
   const lab = route
-  const View = views[lab]
+  const View = ready[lab] ?? views[lab]
   return (
     <div className="app">
       <nav className="rail" aria-label="Labs">

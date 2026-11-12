@@ -19,9 +19,12 @@ State on 2026-11-12. The first build is d20434d and the visual upgrade is e09d2b
     temperatures, the inspiral chirp, and PPN tests of GR against Brans–Dicke.
   - Cosmos light-cone diagram (`cosmo.lightcone`): proper, comoving and conformal views.
   - Event horizon lab: a rain observer falls through a Schwarzschild horizon (`horizon.fall`).
-  - Renamed to Gravity. The landing (`apps/lab/src/Home.tsx`) is a live ray-traced black hole
-    with every lab orbiting it, linked by the equations they share. Each lab shows an engine fact.
-    Opening a lab is a circular view transition from the click.
+  - Renamed to Gravity. The landing (`apps/lab/src/Home.tsx`, uncommitted redesign) is a calm map:
+    each lab is a node with its own small live picture (`apps/lab/src/glyphs.ts`), joined by thin
+    links labelled with the mathematics they share. Hovering shows the lab's equation and one engine
+    fact with its tag. Opening a lab is a circular view transition from the click. `App.tsx` polls
+    with timers inside the transition (frames never fire there) and renders already-loaded labs
+    without `lazy`, so nothing suspends: the freeze on opening a lab went from ~4 s to under 80 ms.
 - Earth & GPS hero (`apps/lab/src/labs/earth/Constellation.tsx`, uncommitted): the 24-satellite GPS
   constellation to scale around a sunlit, turning Earth in time-lapse, with signals to a receiver at
   40° N and the ISS. The HUD multiplies the engine's `earth.orbit` rates by simulated time.
