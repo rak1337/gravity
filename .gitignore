@@ -1,0 +1,15 @@
+node_modules/
+dist/
+target/
+*.tsbuildinfo
+.DS_Store
+.env
+.env.*
+!.env.example
+*.log
+# Built from crates/ by `npm run build:wasm`
+packages/engine/td.wasm
+# Skill-hub installs are symlinks into the local hub
+.agent-skills/
+.agents/skills/
+.claude/skills/

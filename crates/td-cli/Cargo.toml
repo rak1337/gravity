@@ -1,0 +1,13 @@
+[package]
+name = "td-cli"
+description = "Command-line access to the td-core JSON protocol, for scripts and batch research."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "td"
+path = "src/main.rs"
+
+[dependencies]
+td-core = { path = "../td-core" }
