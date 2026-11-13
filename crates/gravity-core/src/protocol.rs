@@ -880,6 +880,57 @@ fn dispatch(j: &Json) -> Res<Json> {
                 .set("kind", "exact")
                 .build())
         }
+        "kerr.disk" => {
+            let s = spin_arg(&a)?;
+            let r_out = a.or("r_out", 30.0)?;
+            let n = a.count("n", 64, MAX_POINTS)?;
+            let m = a.or("mass_solar", 10.0)?;
+            let edd = a.or("eddington", 0.1)?;
+            if !(m > 0.0 && edd > 0.0) {
+                return Err(Error::domain(
+                    "`mass_solar` and `eddington` must be positive",
+                ));
+            }
+            let d = kerr::disk(s, r_out, n)?;
+            // Eddington luminosity 4πGMm_p c/σ_T, per solar mass.
+            const L_EDD_SUN: f64 = 1.257e31;
+            const SIGMA_SB: f64 = 5.670_374_419e-8;
+            const K_B: f64 = 1.380_649e-23;
+            const KEV: f64 = 1.602_176_634e-16;
+            let lum = edd * L_EDD_SUN * m;
+            let mdot = lum / (d.efficiency * consts::C2);
+            let rg = m * consts::GM_SUN / consts::C2;
+            let t_peak = (d.flux_peak * mdot * consts::C2 / (rg * rg) / SIGMA_SB).powf(0.25);
+            Ok(Json::obj()
+                .set("spin", s.a)
+                .set("r_in", d.r_in)
+                .set("efficiency", d.efficiency)
+                .set("r", arr(d.r.iter().copied()))
+                .set("flux", arr(d.flux.iter().copied()))
+                .set(
+                    "temperature_rel",
+                    arr(d.flux.iter().map(|f| (f / d.flux_peak).max(0.0).powf(0.25))),
+                )
+                .set("r_peak", d.r_peak)
+                .set("flux_peak", d.flux_peak)
+                .set("r_half", d.r_half)
+                .set("mass_solar", m)
+                .set("eddington", edd)
+                .set("luminosity_w", lum)
+                .set("mdot_kg_s", mdot)
+                .set("t_peak_k", t_peak)
+                .set("peak_photon_kev", 2.821 * K_B * t_peak / KEV)
+                .set(
+                    "units",
+                    "G = c = M = 1; flux in Ṁ/M² per face, in the gas frame",
+                )
+                .set(
+                    "model",
+                    "Novikov–Thorne thin disk (Page & Thorne 1974), prograde, inner edge at the ISCO, zero torque there",
+                )
+                .set("kind", "numerical")
+                .build())
+        }
         "kerr.infall" => {
             let s = spin_arg(&a)?;
             let r0 = a.or("r_start", 20.0)?;
@@ -1553,6 +1604,10 @@ pub const OPS: &[(&str, &str)] = &[
         "Shadow outline (critical curve) at any spin and inclination, against EHT rings",
     ),
     (
+        "kerr.disk",
+        "Novikov–Thorne disk: flux, temperature, efficiency, peak photon energy",
+    ),
+    (
         "kerr.infall",
         "Proper and far-away time for a plunge from rest at infinity",
     ),
@@ -1646,6 +1701,7 @@ mod tests {
             r#"{"op":"kerr.rate","spin":0.9,"r":5,"observer":"zamo"}"#,
             r#"{"op":"kerr.solve","hours_per_years":7}"#,
             r#"{"op":"kerr.shadow","spin":0.9,"inclination_deg":17,"n":20}"#,
+            r#"{"op":"kerr.disk","spin":0.9,"r_out":40,"n":20}"#,
             r#"{"op":"kerr.infall","spin":0.5,"r_start":12,"n":20}"#,
             r#"{"op":"horizon.fall","r_start":20,"n":40}"#,
             r#"{"op":"horizon.beacon","r_start":10,"n":40}"#,

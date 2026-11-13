@@ -286,6 +286,33 @@ export interface Ops {
       units: string
     },
   ]
+  /** Novikov–Thorne thin disk. Flux in Ṁ/M² per face, gas frame; `temperature_rel` = (F/F_peak)^¼. */
+  'kerr.disk': [
+    ({ spin: number } | { one_minus_spin: number; spin_sign?: number }) & {
+      r_out?: number
+      n?: number
+      mass_solar?: number
+      eddington?: number
+    },
+    Labelled & {
+      spin: number
+      r_in: number
+      efficiency: number
+      r: number[]
+      flux: number[]
+      temperature_rel: number[]
+      r_peak: number
+      flux_peak: number
+      r_half: number
+      mass_solar: number
+      eddington: number
+      luminosity_w: number
+      mdot_kg_s: number
+      t_peak_k: number
+      peak_photon_kev: number
+      units: string
+    },
+  ]
   'kerr.infall': [
     ({ spin: number } | { one_minus_spin: number; spin_sign?: number }) & {
       r_start?: number

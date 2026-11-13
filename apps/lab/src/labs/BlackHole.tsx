@@ -1,53 +1,251 @@
-import { useMemo, useRef } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { fit, reducedMotion, useEngine, useFrame, useLatest, usePersist, useSize } from '../lib/hooks.ts'
 import { duration, fix, sci } from '../lib/format.ts'
-import { LabHead, Notes, Problem, Readout, Readouts, Section, Slider, Tag, Tex } from '../lib/ui.tsx'
+import { Notes, Problem, Readout, Readouts, Section, Slider, Seg, Tag, Tex } from '../lib/ui.tsx'
 import { Plot } from '../lib/Plot.tsx'
 import { INK, rgb, ember } from '../lib/color.ts'
-import { Observatory, Plunge, ShadowAtlas } from './Observatory.tsx'
+import { Figure, StageLab, useStep, type Step } from '../lib/stage.tsx'
+import type { ColourMode } from '../lib/spacetime.ts'
+import { ShadowAtlas } from './Observatory.tsx'
+import { HoleView, useFallReadout, type Pose } from './hole/HoleView.tsx'
 import type { ResultOf } from '@gravity/engine'
 
 const SGR_A = 4.297e6
+const R_OUT = 26
+
+const STEPS: readonly Step[] = [
+  { id: 'look', title: 'A hole in the sky' },
+  { id: 'spin', title: 'Spin it' },
+  { id: 'rings', title: 'Rings within rings' },
+  { id: 'fall', title: 'Fall in' },
+  { id: 'miller', title: 'Miller’s planet' },
+]
+
+const LOOK = { spin: 0.6, incl: 84 }
+const FALL = { spin: 0.6, from: 30 }
+const MILLER_DRAWN = 0.9999
 
 export default function BlackHole() {
-  return (
-    <div className="lab">
-      <LabHead
-        kicker="Black holes"
-        title="Where time stands still, seen from outside"
-        lede={
-          <>
-            Every pixel is a photon traced backwards through the exact Kerr geometry on your graphics card. Watch from far
-            away, fall in and read both clocks, or fly through a wormhole. The picture is the shader&rsquo;s; every number
-            beside it comes from the Rust engine.
-          </>
-        }
+  const [step, setStep] = useStep(STEPS)
+  const id = STEPS[step]!.id
+  const [spin, setSpin] = usePersist('bh.spin', 0.9)
+  const [mode, setMode] = usePersist<ColourMode>('bh.mode', 'order')
+  const [yph, setYph] = usePersist('bh.yph', 7)
+  const [falling, setFalling] = useState(false)
+  const [landed, setLanded] = useState(false)
+  const [hud, writeHud] = useFallReadout()
+
+  const pose: Pose =
+    id === 'look'
+      ? { spin: LOOK.spin, incl: LOOK.incl, dist: 34, fov: 40, mode: 'light' }
+      : id === 'spin'
+        ? { spin, incl: 86, dist: 30, fov: 44, mode: 'light' }
+        : id === 'rings'
+          ? { spin: 0.9, incl: 80, dist: 28, fov: 38, mode }
+          : id === 'fall'
+            ? { spin: FALL.spin, incl: 88, dist: FALL.from, fov: 70, mode: 'light' }
+            : { spin: MILLER_DRAWN, incl: 84, dist: 20, fov: 56, mode: 'light' }
+
+  // ── engine ──
+  const disk = useEngine('kerr.disk', { spin: pose.spin, r_out: R_OUT, n: 48 })
+  const shadow = useEngine('kerr.shadow', id === 'look' ? { spin: LOOK.spin, inclination_deg: LOOK.incl, n: 120 } : null)
+  const props = useEngine('kerr.properties', id === 'rings' ? { spin: 0.9, n: 4 } : null)
+  const fall = useEngine('kerr.infall', id === 'fall' ? { spin: FALL.spin, r_start: FALL.from, n: 900, mass_solar: SGR_A } : null)
+  const miller = useEngine('kerr.solve', id === 'miller' ? { hours_per_years: yph } : null)
+
+  const go = (i: number) => {
+    setFalling(false)
+    setLanded(false)
+    setStep(i)
+  }
+
+  const D = disk.data
+  const S = shadow.data
+  const K = props.data
+  const F = fall.data
+  const M = miller.data
+  const sgr = S?.targets.find((t) => t.name === 'Sgr A*')
+
+  let copy: React.ReactNode = null
+  let figure: React.ReactNode = null
+  let control: React.ReactNode = null
+  let error = null
+  if (id === 'look') {
+    copy = (
+      <p>
+        Nothing gets out of the dark patch. The thin bright ring hugging it is light that swung around the hole before
+        heading your way. The disk&rsquo;s near side is brighter because that gas is rushing towards you.
+      </p>
+    )
+    error = shadow.error
+    figure = sgr && (
+      <Figure
+        value={`${fix(sgr.predicted_uas, 1)} µas`}
+        label="Sgr A*’s shadow, as this hole predicts"
+        sub={`The Event Horizon Telescope measured ${fix(sgr.eht_ring_uas, 1)} ± ${fix(sgr.eht_error_uas, 1)} µas`}
+        tag={<Tag kind={S?.kind} />}
+        tone="light"
       />
-      <Observatory />
+    )
+  } else if (id === 'spin') {
+    copy = (
+      <p>
+        A spinning hole drags space around with it, so gas can circle closer before it plunges. Falling deeper, it turns
+        more of its mass into light. The disk&rsquo;s glow is the engine&rsquo;s Novikov&ndash;Thorne model.
+      </p>
+    )
+    error = disk.error
+    figure = D && (
+      <Figure
+        value={`${fix(D.efficiency * 100, 1)}%`}
+        label="of the infalling mass leaves as light"
+        sub={`Inner edge at ${fix(D.r_in, 2)} M. Around a ${fix(D.mass_solar, 0)} M☉ hole the hottest gas glows at ${fix(D.peak_photon_kev, 1)} keV: X-rays, not the visible colours drawn here.`}
+        tag={<Tag kind={D.kind} />}
+        tone="gold"
+      />
+    )
+    control = (
+      <Slider label="Spin a / M" value={spin} min={0} max={0.998} onChange={setSpin} format={(v) => fix(v, 3)} />
+    )
+  } else if (id === 'rings') {
+    copy = (
+      <p>
+        Light from behind the hole bends over the top to reach you, and some loops all the way round first, so you see
+        the disk again and again in ever thinner rings. Colour by image order to tell them apart.
+      </p>
+    )
+    error = props.error
+    figure = K && (
+      <Figure
+        value={`${fix(K.photon_prograde, 2)} M`}
+        label="where light itself can orbit, with the spin"
+        sub={`Against the spin it needs ${fix(K.photon_retrograde, 2)} M. The rings crowd towards these orbits.`}
+        tag={<Tag kind={K.kind} />}
+        tone="light"
+      />
+    )
+    control = (
+      <Seg
+        label="Colour shows"
+        value={mode}
+        onChange={setMode}
+        options={[
+          ['light', 'Light'],
+          ['order', 'Image order'],
+          ['shift', 'Frequency shift'],
+        ]}
+      />
+    )
+  } else if (id === 'fall') {
+    copy = (
+      <p>
+        Drop from {FALL.from} M with nothing to slow you. Your clock keeps normal time and carries you through the horizon
+        in minutes. Anyone watching from far away never sees you cross.
+      </p>
+    )
+    error = fall.error
+    figure = F && (
+      <>
+        <Figure
+          value={duration(F.tau_to_horizon * F.time_unit_s)}
+          label="your time to the horizon of Sgr A*"
+          sub="Far-away time grows without limit as you approach it."
+          tag={<Tag kind={F.kind} />}
+          tone="gold"
+        />
+        <div className="fall-hud" ref={hud} aria-live="off" />
+      </>
+    )
+    control = (
+      <button
+        type="button"
+        className="sl-go"
+        onClick={() => {
+          setLanded(false)
+          setFalling(false)
+          requestAnimationFrame(() => setFalling(true))
+        }}
+      >
+        {falling ? 'Falling…' : landed ? 'Fall again' : 'Fall'}
+      </button>
+    )
+  } else {
+    copy = (
+      <p>
+        For a planet on the innermost orbit to age one hour while years pass far away, the hole must spin almost exactly
+        at the limit. The engine solves for how close. Slide to ask for another ratio.
+      </p>
+    )
+    error = miller.error
+    figure = M && (
+      <Figure
+        value={M.one_minus_spin < 1e-4 ? sci(M.one_minus_spin, 2) : fix(M.one_minus_spin, 6)}
+        label="how far below the maximum spin it must sit (1 − a)"
+        sub={`Drawn here at a = ${MILLER_DRAWN}, as close as graphics precision allows. The planet skims just outside the horizon.`}
+        tag={<Tag kind={M.kind} />}
+        tone="slow"
+      />
+    )
+    control = (
+      <Slider label="Years far away per hour on the planet" value={yph} min={0.01} max={1000} log onChange={setYph} format={(v) => (v < 10 ? fix(v, 2) : fix(v, 0))} />
+    )
+  }
+
+  return (
+    <StageLab
+      name="Black holes"
+      steps={STEPS}
+      step={step}
+      onStep={go}
+      stage={
+        <HoleView
+          pose={pose}
+          profile={D && Math.abs(D.spin - pose.spin) < 1e-9 ? D.temperature_rel : null}
+          fall={id === 'fall' ? F : null}
+          falling={falling}
+          onLanded={() => {
+            setFalling(false)
+            setLanded(true)
+          }}
+          onFallFrame={writeHud}
+          resetKey={id}
+        />
+      }
+      copy={
+        <>
+          {copy}
+          <Problem error={error} />
+        </>
+      }
+      figure={figure}
+      control={control}
+      details={<Details />}
+    />
+  )
+}
+
+function Details() {
+  return (
+    <>
       <ShadowAtlas />
       <Spin />
-      <Plunge />
-      <div className="cols-2">
-        <Miller />
-        <Lensing />
-      </div>
       <Orbits />
+      <Lensing />
       <Notes>
-        <Tex block>{String.raw`g=\frac{\nu_{\text{obs}}}{\nu_{\text{emit}}}=\frac{\sqrt{1-3M/r}}{1+\Omega\,\lambda},\qquad \Omega=\sqrt{M/r^3},\qquad I_{\text{obs}}=g^4 I_{\text{emit}}`}</Tex>
+        <Tex block>{String.raw`F(r)=-\frac{\dot M}{4\pi r}\,\frac{\Omega_{,r}}{(E-\Omega L)^2}\int_{r_{\rm in}}^{r}(E-\Omega L)\,L_{,r}\,dr`}</Tex>
         <p>
-          The image integrates Kerr null geodesics in Boyer&ndash;Lindquist coordinates from the conserved energy, angular
-          momentum and Carter constant, with a thin Keplerian disk from the innermost stable orbit outwards; the wormhole
-          is the Ellis metric. The camera is a zero-angular-momentum observer, boosted by its velocity when it falls.
-          Disk colours are a visible-light stand-in: real disks around stellar black holes peak in X-rays.
+          Every pixel is a photon traced backwards through the exact Kerr geometry on your graphics card, in Mino time
+          from its conserved energy, angular momentum and Carter constant. Light that crosses the equatorial disk takes
+          the gas&rsquo;s colour, shifted by its orbital Doppler shift and time dilation and brightened as g⁴.
         </p>
         <p>
-          The dashed outline is Bardeen&rsquo;s critical curve for an observer at infinity, from the engine. The dive
-          follows a fall from rest at infinity in the equatorial plane (E = 1, L = 0); off the equator the camera reuses
-          that equatorial clock and speed, which is an approximation. Spin, Miller&rsquo;s planet and the clock rates use
-          the exact Kerr metric in the equatorial plane.
+          The disk&rsquo;s temperature profile is the engine&rsquo;s Novikov&ndash;Thorne flux (Page &amp; Thorne
+          1974), which radiates exactly 1 − E(ISCO) of the rest mass. Its colours are a visible-light stand-in: real
+          disks around stellar holes peak in X-rays. The fall is the engine&rsquo;s equatorial plunge from rest at
+          infinity. Shadow sizes are Bardeen&rsquo;s critical curve against the EHT rings.
         </p>
       </Notes>
-    </div>
+    </>
   )
 }
 
@@ -230,33 +428,6 @@ function KerrMap({ K }: { K: ResultOf<'kerr.properties'> | null }) {
         </span>
       </div>
     </div>
-  )
-}
-
-function Miller() {
-  const [yph, setYph] = usePersist('bh.yph', 7)
-  const m = useEngine('kerr.solve', { hours_per_years: yph })
-  const M = m.data
-  return (
-    <Section title="Solve for Miller's planet" aside={<Tag kind={M?.kind} />}>
-      <p className="small muted" style={{ marginTop: 0 }}>
-        How fast must a black hole spin for a planet on its innermost stable orbit to age one hour while seven years
-        pass far away? The engine solves the Kerr metric for it.
-      </p>
-      <Slider label="Years far away per hour on the planet" value={yph} min={0.001} max={1000} log onChange={setYph} format={(v) => `${sci(v, 3)} yr`} />
-      <Problem error={m.error} />
-      {M && (
-        <Readouts>
-          <Readout label="Spin needed" value={M.one_minus_spin < 1e-4 ? `1 − ${sci(M.one_minus_spin, 3)}` : fix(1 - M.one_minus_spin, 6)} tone="gold" />
-          <Readout label="Orbit radius" value={`${fix(M.isco, 6)} M`} sub="horizon → 1 M as a → 1" />
-          <Readout label="Clock rate" value={sci(M.rate, 4)} sub="dτ/dt" tone="slow" />
-        </Readouts>
-      )}
-      <p className="small muted">
-        Seven years per hour needs 1 − a ≈ 1.3 × 10⁻¹⁴, a spin within one part in a hundred trillion of the
-        maximum. Astrophysical holes are expected to stop near a = 0.998.
-      </p>
-    </Section>
   )
 }
 

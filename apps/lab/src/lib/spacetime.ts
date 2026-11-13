@@ -88,6 +88,7 @@ const FRAG = `#version 300 es
 precision highp float;
 in vec2 uv;
 uniform vec2 res;
+uniform vec2 lens;   // off-axis shift of the image centre, in units of half the height
 uniform float time;
 uniform int metric;      // 0 Kerr, 1 Ellis wormhole
 uniform float a;         // spin a/M
@@ -110,6 +111,8 @@ uniform float hotspot;
 uniform float hsR;
 uniform float throat;
 uniform float steps;     // accuracy: step size in units of the local scale
+uniform float tprof[48]; // engine's Novikov–Thorne (F/F_peak)^¼, log-spaced from rIn to rOut
+uniform float useProf;
 out vec4 o;
 ${GLSL_COMMON}
 
@@ -126,14 +129,26 @@ vec3 diskLight(float rc, float pc, float E, float L, int order, out float alpha)
   float x = rIn / rc;
   // Thin-disk profile T ∝ r^(-3/4) (1 − √(r_in/r))^(1/4), normalised at √(6 r_in) so the outer disk
   // looks alike for every spin while the inner edge of a fast hole runs hotter, as it should.
-  float T = tMax * 2.05 * pow(sqrt(6.0 * rIn) / rc, 0.75) * pow(max(0.0, 1.0 - sqrt(x)), 0.25);
+  float T;
+  if (useProf > 0.5){
+    float u = clamp(log(rc / rIn) / log(rOut / rIn), 0.0, 1.0) * 47.0;
+    int i0 = int(floor(u));
+    int i1 = min(i0 + 1, 47);
+    T = tMax * mix(tprof[i0], tprof[i1], fract(u));
+  } else {
+    T = tMax * 2.05 * pow(sqrt(6.0 * rIn) / rc, 0.75) * pow(max(0.0, 1.0 - sqrt(x)), 0.25);
+  }
   // turbulence carried round at the local orbital rate, cross-faded so it never winds up
   float per = 60.0;
   float ph1 = fract(time / per);
   float ph2 = fract(time / per + 0.5);
   float lr = log(rc);
-  float w1 = fbm(vec2((pc - Om * per * ph1) * 3.0 / 3.14159, lr * 9.0) * vec2(1.0, 1.0));
-  float w2 = fbm(vec2((pc - Om * per * ph2) * 3.0 / 3.14159 + 7.3, lr * 9.0));
+  // Sampled on a circle in φ so the pattern is periodic: rays that wind past the pole land on
+  // the same gas whichever way round they went.
+  float q1 = pc - Om * per * ph1;
+  float q2 = pc - Om * per * ph2;
+  float w1 = fbm3(vec3(cos(q1) * 0.95, sin(q1) * 0.95, lr * 9.0));
+  float w2 = fbm3(vec3(cos(q2) * 0.95 + 7.3, sin(q2) * 0.95, lr * 9.0));
   float wt = abs(ph1 - 0.5) * 2.0;
   float w = mix(w1, w2, wt);
   float lanes = 0.6 + 0.4 * smoothstep(0.2, 0.8, fbm(vec2(lr * 30.0, w * 3.0)));
@@ -198,6 +213,10 @@ vec3 traceKerr(vec3 d, float Eloc){
   float varpi = sqrt(Aa / Sig) * s;
   E_ = Eloc * (alpha - om * varpi * d.z);
   L_ = -varpi * d.z * Eloc;
+  // A ray with L ≈ 0 runs through the coordinate pole, where Boyer–Lindquist φ is singular and
+  // the integration loses it. Rays within ~2.5 pixels of that column take their neighbour's L.
+  float Lmin = varpi * Eloc * 5.0 * tanHalf / res.y;
+  if (abs(L_) < Lmin) L_ = L_ < 0.0 ? -Lmin : Lmin;
   float pth = -sqrt(Sig) * d.y * Eloc;
   Q_ = pth * pth + c * c * (L_ * L_ / (s * s) - a2 * E_ * E_);
   vec4 y = vec4(r, th0, sqrt(Sig * Del) * d.x * Eloc, sqrt(Sig) * d.y * Eloc);
@@ -300,7 +319,7 @@ vec3 traceWorm(vec3 d, float Eloc){
 }
 
 void main(){
-  vec2 p = (2.0 * gl_FragCoord.xy - res) / res.y;
+  vec2 p = (2.0 * gl_FragCoord.xy - res) / res.y - lens;
   vec3 dl = normalize(look * vec3(p * tanHalf, 1.0));
   float Eloc = 1.0;
   vec3 d = dl;
@@ -338,6 +357,8 @@ export interface SpacetimeView {
   fov: number
   /** Camera velocity relative to the local ZAMO (Kerr) or static observer, components along (r, θ, φ), in c. */
   beta: V3
+  /** Off-axis shift of the image centre (x right, y up), in units of half the height. */
+  lens?: [number, number]
   disk: boolean
   rOut: number
   tMax: number
@@ -356,6 +377,8 @@ export interface SpacetimeView {
   dt?: number
   /** Integration step in units of the local scale; smaller is more accurate. */
   step: number
+  /** 48 samples of the engine's disk temperature profile (F/F_peak)^¼, log-spaced from the ISCO to rOut. */
+  profile?: Float32Array
 }
 
 /** Horizon and prograde ISCO of a Kerr hole (BPT 1972), for the renderer's own geometry. */
@@ -395,6 +418,7 @@ export class SpacetimeRenderer {
       this.prog,
       (p, w, h) => {
         p.set('res', [w, h])
+          .set('lens', v.lens ?? [0, 0])
           .set('time', time)
           .int('metric', worm ? 1 : 0)
           .set('a', v.spin)
@@ -417,6 +441,8 @@ export class SpacetimeRenderer {
           .set('hsR', Math.max(v.hotspotR, isco))
           .set('throat', v.throat)
           .set('steps', v.step)
+          .set('useProf', v.profile ? 1 : 0)
+        if (v.profile) p.floats('tprof', v.profile)
       },
       { exposure: v.exposure, bloom: v.bloom, threshold: 1.1, vignette: 0.3, adapt: v.adapt ?? 0, dt: v.dt },
       time,

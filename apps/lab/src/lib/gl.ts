@@ -144,6 +144,12 @@ export class Program {
     else if (v.length === 16) gl.uniformMatrix4fv(l, false, v as Float32Array | number[])
     return this
   }
+  /** A `uniform float name[n]` array. */
+  floats(name: string, v: Float32Array) {
+    const l = this.at(name)
+    if (l !== null) this.gl.uniform1fv(l, v)
+    return this
+  }
   int(name: string, v: number) {
     const l = this.at(name)
     if (l !== null) this.gl.uniform1i(l, v)

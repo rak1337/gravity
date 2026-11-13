@@ -2,13 +2,14 @@ import { type ComponentType, type LazyExoticComponent, type MouseEvent, Suspense
 import { flushSync } from 'react-dom'
 import { Home } from './Home.tsx'
 import { reducedMotion } from './lib/hooks.ts'
+import { setHome } from './lib/nav.ts'
 
 const LABS = [
   { id: 'atlas', name: 'Clock ladder', blurb: 'Every clock, one scale', glyph: '◎', load: () => import('./labs/Atlas.tsx') },
   { id: 'speed', name: 'Speed', blurb: 'Lorentz factor, light clocks, the sky at 0.99c', glyph: '➝', load: () => import('./labs/Speed.tsx') },
   { id: 'journey', name: 'Journeys', blurb: 'Rockets, twins and spacetime diagrams', glyph: '⟋', load: () => import('./labs/Journey.tsx') },
   { id: 'gravity', name: 'Gravity wells', blurb: 'Clocks near stars, planets and dead stars', glyph: '◡', load: () => import('./labs/Gravity.tsx') },
-  { id: 'hole', name: 'Black holes', blurb: 'Ray-traced hole, orbits, spin and Miller’s planet', glyph: '●', load: () => import('./labs/BlackHole.tsx') },
+  { id: 'hole', name: 'Black holes', blurb: 'Ray-traced hole, orbits, spin and Miller’s planet', glyph: '●', stage: true, load: () => import('./labs/BlackHole.tsx') },
   { id: 'horizon', name: 'Event horizon', blurb: 'Fall through the horizon and watch the light', glyph: '◐', load: () => import('./labs/Horizon.tsx') },
   { id: 'earth', name: 'Earth & GPS', blurb: 'Satellites, altitude, flights, optical clocks', glyph: '⊕', load: () => import('./labs/Earth.tsx') },
   { id: 'cosmos', name: 'Cosmos', blurb: 'Redshift, the age of light, stretched supernovae', glyph: '✦', load: () => import('./labs/Cosmos.tsx') },
@@ -119,6 +120,7 @@ export function App() {
       to !== 'home',
     )
   }
+  setHome((x, y) => go('home', x, y))
   const home = (e: MouseEvent<HTMLAnchorElement>) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
     e.preventDefault()
@@ -128,6 +130,13 @@ export function App() {
   if (route === 'home') return <Home doors={LABS} onEnter={(id, x, y) => go(id as LabId, x, y)} />
   const lab = route
   const View = ready[lab] ?? views[lab]
+  // Stage labs fill the window and carry their own way back to the map.
+  if (LABS.find((l) => l.id === lab && 'stage' in l))
+    return (
+      <Suspense fallback={<div className="loading" aria-label="Loading" />}>
+        <View />
+      </Suspense>
+    )
   return (
     <div className="app">
       <nav className="rail" aria-label="Labs">
