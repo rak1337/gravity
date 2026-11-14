@@ -166,7 +166,7 @@ export function Plot(p: PlotProps) {
     const css = getComputedStyle(c)
     const line = css.getPropertyValue('--line').trim() || 'rgba(255,255,255,.08)'
     const muted = css.getPropertyValue('--muted').trim() || '#8a8f98'
-    g.font = '11px "JetBrains Mono Variable", ui-monospace, monospace'
+    g.font = '11px "Literata Variable", Georgia, serif'
     g.fillStyle = muted
     g.strokeStyle = line
     g.lineWidth = 1
@@ -288,7 +288,7 @@ export function Plot(p: PlotProps) {
     g.fillStyle = muted
     g.textAlign = 'center'
     g.textBaseline = 'bottom'
-    g.font = '12px "Instrument Sans Variable", system-ui, sans-serif'
+    g.font = 'italic 12px \"Literata Variable\", Georgia, serif'
     g.fillText(p.xLabel, m.l + iw / 2, H - 2)
     g.save()
     g.translate(12, m.t + ih / 2)

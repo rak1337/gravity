@@ -13,7 +13,7 @@ use crate::error::{Error, Res};
 use crate::geodesic::{self, Kind, Limits, Start};
 use crate::json::{self, Json};
 use crate::num::{Rate, linspace, logspace};
-use crate::{cosmo, frontiers, gr, horizon, kerr, scenarios, sr};
+use crate::{cosmo, frontiers, gr, horizon, kerr, rays, scenarios, sr};
 
 pub const VERSION: &str = "1.0";
 const MAX_REQUEST: usize = 1 << 20;
@@ -304,16 +304,14 @@ fn dispatch(j: &Json) -> Res<Json> {
             // γ, dτ/dt and Doppler factors over β in log space of 1-β, for plotting.
             let n = a.count("n", 400, MAX_POINTS)?;
             let lo = a.or("min_one_minus_beta", 1e-8)?;
-            let mut betas = Vec::with_capacity(n);
-            for x in linspace(0.0, 1.0, n) {
-                // Dense near 0 and near 1.
-                let e = (lo.ln() * x).exp();
-                betas.push(1.0 - e);
+            if !(lo > 0.0 && lo < 1.0) {
+                return Err(Error::domain("min_one_minus_beta must lie between 0 and 1"));
             }
-            let ks: Vec<_> = betas
-                .iter()
-                .map(|&b| sr::Kin::from_one_minus_beta(1.0 - b).unwrap())
-                .collect();
+            // Spaced evenly in ln(1 − β), so the curve is dense near c. 1 − β is carried as is:
+            // forming β first would round it to 1 long before 1e-16.
+            let ks = linspace(0.0, 1.0, n)
+                .map(|x| sr::Kin::from_one_minus_beta((lo.ln() * x).exp()))
+                .collect::<Result<Vec<_>, _>>()?;
             Ok(Json::obj()
                 .set("beta", arr(ks.iter().map(|k| k.beta)))
                 .set("one_minus_beta", arr(ks.iter().map(|k| k.one_minus_beta)))
@@ -967,6 +965,102 @@ fn dispatch(j: &Json) -> Res<Json> {
                 .build())
         }
 
+        "kerr.rays" => {
+            let s = spin_arg(&a)?;
+            let body = match a.str("body").unwrap_or("light") {
+                "light" => rays::Body::Light,
+                "matter" => rays::Body::Matter(a.or("speed", 0.0)?),
+                other => return Err(Error::invalid(format!("Unknown body `{other}`"))),
+            };
+            let list = match j.get("rays") {
+                Some(Json::Arr(x)) if !x.is_empty() && x.len() <= 64 => x,
+                _ => {
+                    return Err(Error::invalid(
+                        "`rays` must be 1 to 64 [x, y, dir_deg] triples",
+                    ));
+                }
+            };
+            let mut launches = Vec::with_capacity(list.len());
+            for r in list {
+                let t = match r {
+                    Json::Arr(p) if p.len() == 3 => (p[0].as_f64(), p[1].as_f64(), p[2].as_f64()),
+                    _ => (None, None, None),
+                };
+                match t {
+                    (Some(x), Some(y), Some(d))
+                        if x.is_finite() && y.is_finite() && d.is_finite() =>
+                    {
+                        launches.push(rays::Launch {
+                            x,
+                            y,
+                            dir: d.to_radians(),
+                        })
+                    }
+                    _ => return Err(Error::invalid("Each ray is [x, y, dir_deg]")),
+                }
+            }
+            let far = launches
+                .iter()
+                .map(|l| l.x.hypot(l.y))
+                .fold(0.0f64, f64::max);
+            let lim = rays::Limits {
+                r_escape: a.or("r_escape", (far * 1.25).max(30.0))?,
+                max_lambda: a.or("max_lambda", 4000.0)?.clamp(1.0, 1e5),
+                max_steps: 120_000,
+                samples: a.count("n", 300, 1200)?,
+            };
+            let m = a.or("mass_solar", 1.0)?;
+            if !(m > 0.0) {
+                return Err(Error::domain("`mass_solar` must be positive"));
+            }
+            let (rp, rm) = kerr::horizons(s);
+            let mut out = Vec::with_capacity(launches.len());
+            let mut worst: f64 = 0.0;
+            for l in &launches {
+                let r = rays::trace(s, body, l, &lim)?;
+                worst = worst.max(r.max_constraint_error);
+                out.push(
+                    Json::obj()
+                        .set("fate", r.fate)
+                        .set("x", arr(r.x))
+                        .set("y", arr(r.y))
+                        .set("r", arr(r.r))
+                        .set("lambda", arr(r.lambda))
+                        .set(
+                            "zamo_energy",
+                            Json::Arr(r.zamo_energy.into_iter().map(Json::from).collect()),
+                        )
+                        .set("horizon_index", r.horizon_index)
+                        .set("lambda_horizon", r.lambda_horizon)
+                        .set("turns", r.turns)
+                        .set("energy", r.energy)
+                        .set("ang_mom", r.ang_mom)
+                        .build(),
+                );
+            }
+            Ok(Json::obj()
+                .set("spin", s.a)
+                .set("body", if body == rays::Body::Light { "light" } else { "matter" })
+                .set("horizon_outer", rp)
+                .set("horizon_inner", rm)
+                .set("horizon_radius_drawn", (rp * rp + s.a * s.a).sqrt())
+                .set("inner_radius_drawn", (rm * rm + s.a * s.a).sqrt())
+                .set("rays", Json::Arr(out))
+                .set("max_constraint_error", worst)
+                .set("mass_solar", m)
+                .set("time_unit_s", m * consts::GM_SUN / (consts::C2 * C))
+                .set(
+                    "units",
+                    "G = c = M = 1; multiply proper times by time_unit_s for seconds; x, y are Kerr–Schild (x + iy = (r + ia)e^{iφ̃}); lambda is affine for light, proper time in M for matter",
+                )
+                .set(
+                    "model",
+                    "Kerr equatorial geodesics in ingoing Kerr coordinates, launched in the local ZAMO frame, followed to the inner horizon",
+                )
+                .set("kind", "numerical")
+                .build())
+        }
+
         // ── Through the horizon (Painlevé–Gullstrand rain frame) ──
         "horizon.fall" => {
             let r0 = a.or("r_start", 30.0)?;
@@ -1612,6 +1706,10 @@ pub const OPS: &[(&str, &str)] = &[
         "Proper and far-away time for a plunge from rest at infinity",
     ),
     (
+        "kerr.rays",
+        "Light or thrown bodies in the equatorial plane, followed through the horizon",
+    ),
+    (
         "horizon.fall",
         "Rain-frame fall through the Schwarzschild horizon to the singularity",
     ),
@@ -1703,6 +1801,8 @@ mod tests {
             r#"{"op":"kerr.shadow","spin":0.9,"inclination_deg":17,"n":20}"#,
             r#"{"op":"kerr.disk","spin":0.9,"r_out":40,"n":20}"#,
             r#"{"op":"kerr.infall","spin":0.5,"r_start":12,"n":20}"#,
+            r#"{"op":"kerr.rays","spin":0.7,"rays":[[20,3,180],[20,-9,180]],"n":40}"#,
+            r#"{"op":"kerr.rays","spin":0.7,"body":"matter","speed":0.3,"rays":[[10,0,90]],"n":40}"#,
             r#"{"op":"horizon.fall","r_start":20,"n":40}"#,
             r#"{"op":"horizon.beacon","r_start":10,"n":40}"#,
             r#"{"op":"horizon.flash","x":1.5,"y":0,"n_rays":16,"t_max":5,"n_t":10}"#,
@@ -1724,7 +1824,26 @@ mod tests {
             let out = handle(r);
             assert!(out.starts_with(r#"{"ok":true"#), "{r} → {out}");
         }
-        assert_eq!(reqs.len(), super::OPS.len() - 1);
+        assert_eq!(reqs.len(), super::OPS.len());
+    }
+
+    #[test]
+    fn speed_curve_reaches_deep_toward_c() {
+        // 1 − β down to 1e-24 must survive: forming β first would round it to exactly 1.
+        let out = crate::json::parse(&handle(
+            r#"{"op":"sr.curve","n":50,"min_one_minus_beta":1e-24}"#,
+        ))
+        .unwrap();
+        let r = out.get("result").expect("sr.curve should answer");
+        let e: Vec<f64> = match r.get("one_minus_beta").unwrap() {
+            crate::json::Json::Arr(v) => v.iter().map(|x| x.as_f64().unwrap()).collect(),
+            _ => panic!("one_minus_beta is not an array"),
+        };
+        assert_eq!(e.len(), 50);
+        assert!((e[0] - 1.0).abs() < 1e-15);
+        assert!((e[49] / 1e-24 - 1.0).abs() < 1e-9);
+        let bad = handle(r#"{"op":"sr.curve","min_one_minus_beta":0}"#);
+        assert!(bad.contains("\"ok\":false"));
     }
 
     #[test]

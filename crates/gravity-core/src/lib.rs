@@ -19,5 +19,6 @@ pub mod json;
 pub mod kerr;
 pub mod num;
 pub mod protocol;
+pub mod rays;
 pub mod scenarios;
 pub mod sr;

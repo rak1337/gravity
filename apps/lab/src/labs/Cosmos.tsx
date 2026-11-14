@@ -80,7 +80,7 @@ export default function Cosmos() {
                 <Readout label="1 second there" value={`${fix(A.dilation, 3)} s here`} tone="slow" />
                 <Readout label="Universe was" value={A.age_gyr < 0.01 ? `${fix(A.age_gyr * 1e6, 0)} kyr old` : `${fix(A.age_gyr, 3)} Gyr old`} sub={`now ${fix(A.age_now_gyr, 3)} Gyr`} tone="gold" />
                 <Readout label="Light travelled" value={`${fix(A.lookback_gyr, 3)} Gyr`} sub="lookback time" />
-                <Readout label="Distance now" value={`${sci(A.comoving_mpc / 1000 * 3.2616, 3)} Gly`} sub={`comoving · ${sci(A.comoving_mpc, 3)} Mpc`} />
+                <Readout label="Distance now" value={`${sci(A.comoving_mpc / 1000 * 3.2616, 3)} Gly`} sub={`comoving, ${sci(A.comoving_mpc, 3)} Mpc`} />
                 <Readout label="Luminosity distance" value={`${sci(A.luminosity_mpc, 3)} Mpc`} />
                 <Readout label="Expansion rate then" value={`${sci(A.hubble, 4)} km/s/Mpc`} sub="H(z)" tone="light" />
               </Readouts>
@@ -227,11 +227,11 @@ function Supernovae({ z }: { z: number }) {
       g.arc(sx, sy, R, 0, Math.PI * 2)
       g.fill()
       g.fillStyle = INK.ink
-      g.font = '12px "Instrument Sans Variable", sans-serif'
+      g.font = 'italic 12px \"Literata Variable\", Georgia, serif'
       g.textAlign = 'center'
       g.fillText(label, cx, top + panelH - 4)
       g.fillStyle = INK.muted
-      g.font = '11px "JetBrains Mono Variable", monospace'
+      g.font = '11px "Literata Variable", Georgia, serif'
       g.fillText(`${fix(tRest, 1)} days of its own time`, cx, top + panelH + 12)
     }
     draw(half / 2, 0, 'Nearby supernova')
@@ -270,7 +270,7 @@ function Supernovae({ z }: { z: number }) {
     g.lineTo(cx, py + ph)
     g.stroke()
     g.fillStyle = INK.muted
-    g.font = '11px "JetBrains Mono Variable", monospace'
+    g.font = '11px "Literata Variable", Georgia, serif'
     g.textAlign = 'left'
     g.fillText('brightness (normalised)', px, py - 6)
     g.textAlign = 'right'

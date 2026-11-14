@@ -70,8 +70,8 @@ export function Voyage(props: Props) {
     const y0 = H * (mobile ? 0.42 : 0.46)
     // the lane between the two worlds
     const lane = g.createLinearGradient(xL, 0, xR, 0)
-    lane.addColorStop(0, 'rgba(106,168,255,0.35)')
-    lane.addColorStop(1, 'rgba(242,182,90,0.35)')
+    lane.addColorStop(0, 'rgba(112,210,232,0.35)')
+    lane.addColorStop(1, 'rgba(255,176,32,0.35)')
     g.strokeStyle = lane
     g.setLineDash([2, 6])
     g.beginPath()
@@ -104,7 +104,7 @@ export function Voyage(props: Props) {
     g.arc(xL, y0, 11, 0, Math.PI * 2)
     g.fill()
 
-    g.font = '12px "Instrument Sans Variable", sans-serif'
+    g.font = 'italic 12px \"Literata Variable\", Georgia, serif'
     g.textAlign = 'center'
     g.fillStyle = INK.ink
     g.fillText('Earth', xL, y0 + 34)
@@ -151,7 +151,7 @@ export function Voyage(props: Props) {
     }
 
     // the ship's track so far
-    g.strokeStyle = 'rgba(242,182,90,0.55)'
+    g.strokeStyle = 'rgba(255,176,32,0.55)'
     g.lineWidth = 2
     g.beginPath()
     g.moveTo(sx(0), y0)
@@ -165,7 +165,7 @@ export function Voyage(props: Props) {
     const firing = Math.abs(db) > 1e-9 && now.t > 0 && now.t < T
     const face = firing ? Math.sign(db) : Math.sign(now.b || 1)
     const px = sx(now.x)
-    glow(px, y0, 26, 'rgba(242,182,90,0.45)', 'rgba(242,182,90,0)')
+    glow(px, y0, 26, 'rgba(255,176,32,0.45)', 'rgba(255,176,32,0)')
     if (firing) {
       const len = 26 + (still ? 0 : 5 * Math.sin(time * 31))
       const fl = g.createLinearGradient(px, y0, px - face * len, y0)
@@ -189,7 +189,7 @@ export function Voyage(props: Props) {
     g.fill()
 
     // tally under the ship
-    g.font = '11px "JetBrains Mono Variable", monospace'
+    g.font = '11px "Literata Variable", Georgia, serif'
     g.fillStyle = INK.light
     g.textAlign = 'center'
     g.fillText(`${seen} Earth pulse${seen === 1 ? '' : 's'} received`, Math.max(80, Math.min(W - 80, px)), y0 - 22)
@@ -230,7 +230,7 @@ export function Voyage(props: Props) {
       >
         <canvas ref={canvas} />
         <div className="stage-tl voy-tl">
-          <span>Earth to {place} · distance to scale, light moves at c</span>
+          <span>Earth to {place}, distance to scale, light moves at c</span>
           <span className="muted">
             <i style={{ color: INK.light }}>)</i> a pulse from Earth every {step ? years(step) : '…'} of Earth time ·{' '}
             <i style={{ color: INK.gold }}>(</i> one from the ship every {step ? years(step) : '…'} of ship time

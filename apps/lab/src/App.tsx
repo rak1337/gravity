@@ -1,68 +1,54 @@
-import { type ComponentType, type LazyExoticComponent, type MouseEvent, Suspense, lazy, useEffect, useState } from 'react'
+// The shell: the lab's title across the top with its modes beside it, the drawing on the left, a
+// column on the right (inputs, the engine's results, a plot), and every lab listed along the foot.
+// The longer explanation is a printed sheet that slides over the column when asked. Escape goes back
+// to the list of labs.
+
+import { Sky } from './shell/Sky.tsx'
+import { type ComponentType, type LazyExoticComponent, type MouseEvent, Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { Home } from './Home.tsx'
 import { reducedMotion } from './lib/hooks.ts'
-import { setHome } from './lib/nav.ts'
+import { Index, markSeen } from './shell/Index.tsx'
+import { GuideSlot, InsetSlot, ModeSlot, ReadoutSlot, ToolSlot } from './shell/kit.tsx'
+import { WorldNotes } from './shell/context.tsx'
+import { WORLDS, byId, type World } from './shell/worlds.ts'
 
-const LABS = [
-  { id: 'atlas', name: 'Clock ladder', blurb: 'Every clock, one scale', glyph: '◎', load: () => import('./labs/Atlas.tsx') },
-  { id: 'speed', name: 'Speed', blurb: 'Lorentz factor, light clocks, the sky at 0.99c', glyph: '➝', load: () => import('./labs/Speed.tsx') },
-  { id: 'journey', name: 'Journeys', blurb: 'Rockets, twins and spacetime diagrams', glyph: '⟋', load: () => import('./labs/Journey.tsx') },
-  { id: 'gravity', name: 'Gravity wells', blurb: 'Clocks near stars, planets and dead stars', glyph: '◡', load: () => import('./labs/Gravity.tsx') },
-  { id: 'hole', name: 'Black holes', blurb: 'Ray-traced hole, orbits, spin and Miller’s planet', glyph: '●', stage: true, load: () => import('./labs/BlackHole.tsx') },
-  { id: 'horizon', name: 'Event horizon', blurb: 'Fall through the horizon and watch the light', glyph: '◐', load: () => import('./labs/Horizon.tsx') },
-  { id: 'earth', name: 'Earth & GPS', blurb: 'Satellites, altitude, flights, optical clocks', glyph: '⊕', load: () => import('./labs/Earth.tsx') },
-  { id: 'cosmos', name: 'Cosmos', blurb: 'Redshift, the age of light, stretched supernovae', glyph: '✦', load: () => import('./labs/Cosmos.tsx') },
-  { id: 'frontiers', name: 'Frontiers', blurb: 'Warp drives, wormholes, Hawking light, chirps, tests of GR', glyph: '∞', load: () => import('./labs/Frontiers.tsx') },
-  { id: 'bench', name: 'Workbench', blurb: 'Sweeps, exports, raw protocol', glyph: '⌗', load: () => import('./labs/Bench.tsx') },
-] as const
+type Route = string // a world id, or 'home'
 
-type LabId = (typeof LABS)[number]['id']
-type Route = LabId | 'home'
-
-/**
- * Labs whose code has arrived. A `lazy` component suspends once on first render even when its module
- * is already loaded, and React holds a revealed fallback for up to 300 ms, so a loaded lab is rendered
- * directly instead.
- */
-const ready: Partial<Record<LabId, ComponentType>> = {}
-const fetchLab = (l: (typeof LABS)[number]) =>
-  l.load().then((m) => {
-    ready[l.id] = m.default as ComponentType
+/** Worlds whose code has arrived, rendered directly (a lazy component suspends once even when loaded). */
+const ready: Record<string, ComponentType> = {}
+const fetchWorld = (w: World) =>
+  w.load().then((m) => {
+    ready[w.id] = m.default
     return m
   })
-const views = Object.fromEntries(LABS.map((l) => [l.id, lazy(() => fetchLab(l))])) as unknown as Record<LabId, LazyExoticComponent<ComponentType>>
+const views = Object.fromEntries(WORLDS.map((w) => [w.id, lazy(() => fetchWorld(w))])) as Record<string, LazyExoticComponent<ComponentType>>
 
 const fromHash = (): Route => {
-  const id = location.hash.replace(/^#\/?/, '').split('?')[0]
-  return (LABS.find((l) => l.id === id)?.id ?? 'home') as Route
+  const id = location.hash.replace(/^#\/?/, '').split('?')[0] ?? ''
+  return byId(id) ? id : 'home'
 }
 
 const IN = 'cubic-bezier(.77,0,.175,1)'
 const SETTLE = 'cubic-bezier(.32,.72,0,1)'
 let crossings = 0
 
-/**
- * Waits (briefly) until a lazily loaded lab has replaced its loading spinner. It polls with timers,
- * not animation frames: the browser renders nothing while a view transition's update runs, so a
- * frame callback would never fire and the transition would hang until the browser aborts it.
- */
+/** Waits briefly for a lazily loaded world to replace its spinner, polling with timers (no frames run mid-transition). */
 function settled(ms = 400) {
   const end = performance.now() + ms
   return new Promise<void>((done) => {
-    const check = () => (!document.querySelector('.loading') || performance.now() > end ? done() : setTimeout(check, 8))
+    const check = () => (!document.querySelector('.gx-loading') || performance.now() > end ? done() : setTimeout(check, 8))
     setTimeout(check, 0)
   })
 }
 
-/** A circular portal from the point that was clicked: opening into a lab, closing back home. */
 function portal(apply: () => Promise<void>, x: number, y: number, entering: boolean) {
   if (!document.startViewTransition || reducedMotion()) {
     void apply()
     return
   }
   const far = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))
-  const open = [`circle(0px at ${x}px ${y}px)`, `circle(${far}px at ${x}px ${y}px)`]
+  const shut = `circle(0px at ${x}px ${y}px)`
+  const open = `circle(${far}px at ${x}px ${y}px)`
   const crossing = ++crossings
   document.documentElement.classList.toggle('leaving', !entering)
   const t = document.startViewTransition(apply)
@@ -70,15 +56,13 @@ function portal(apply: () => Promise<void>, x: number, y: number, entering: bool
     .then(() => {
       const play = (pseudo: string, frames: Keyframe[], duration: number, easing: string) =>
         document.documentElement.animate(frames, { pseudoElement: pseudo, duration, easing, fill: 'both' })
-      const from = `${x}px ${y}px`
-      const OLD = '::view-transition-old(root)'
-      const NEW = '::view-transition-new(root)'
+      const o = `${x}px ${y}px`
       if (entering) {
-        play(NEW, [{ clipPath: open[0], transform: 'scale(.94)', transformOrigin: from }, { clipPath: open[1], transform: 'none', transformOrigin: from }], 620, IN)
-        play(OLD, [{ transform: 'none', opacity: 1, transformOrigin: from }, { transform: 'scale(1.35)', opacity: 0.3, transformOrigin: from }], 620, IN)
+        play('::view-transition-new(root)', [{ clipPath: shut, transform: 'scale(.96)', transformOrigin: o }, { clipPath: open, transform: 'none', transformOrigin: o }], 560, IN)
+        play('::view-transition-old(root)', [{ transform: 'none', opacity: 1, transformOrigin: o }, { transform: 'scale(1.25)', opacity: 0.35, transformOrigin: o }], 560, IN)
       } else {
-        play(OLD, [{ clipPath: open[1], transform: 'none', transformOrigin: from }, { clipPath: open[0], transform: 'scale(.92)', transformOrigin: from }], 420, SETTLE)
-        play(NEW, [{ transform: 'scale(1.08)', opacity: 0.5, transformOrigin: from }, { transform: 'none', opacity: 1, transformOrigin: from }], 420, SETTLE)
+        play('::view-transition-old(root)', [{ clipPath: open, transform: 'none', transformOrigin: o }, { clipPath: shut, transform: 'scale(.94)', transformOrigin: o }], 380, SETTLE)
+        play('::view-transition-new(root)', [{ transform: 'scale(1.06)', opacity: 0.5, transformOrigin: o }, { transform: 'none', opacity: 1, transformOrigin: o }], 380, SETTLE)
       }
     })
     .catch(() => {})
@@ -87,92 +71,204 @@ function portal(apply: () => Promise<void>, x: number, y: number, entering: bool
   })
 }
 
+const GUIDE = 'gravity:guide'
+const guideWasOpen = () => {
+  try {
+    return localStorage.getItem(GUIDE) === 'open'
+  } catch {
+    return false
+  }
+}
+
 export function App() {
   const [route, setRoute] = useState<Route>(fromHash)
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
+  const [modes, setModes] = useState<HTMLElement | null>(null)
+  const [readout, setReadout] = useState<HTMLElement | null>(null)
+  const [inset, setInset] = useState<HTMLElement | null>(null)
+  const [guideEl, setGuideEl] = useState<HTMLElement | null>(null)
+  const [guide, setGuide] = useState(guideWasOpen)
+  const world = route === 'home' ? null : byId(route)!
+  const routeRef = useRef(route)
+  routeRef.current = route
+
   useEffect(() => {
     const on = () => setRoute(fromHash())
     addEventListener('hashchange', on)
-    return () => removeEventListener('hashchange', on)
+    addEventListener('popstate', on)
+    return () => {
+      removeEventListener('hashchange', on)
+      removeEventListener('popstate', on)
+    }
   }, [])
+
   useEffect(() => {
-    const l = LABS.find((x) => x.id === route)
-    document.title = l ? `${l.name} · Gravity` : 'Gravity · time, light and curved spacetime'
-    document.querySelector('main')?.scrollTo({ top: 0 })
-    if (route !== 'home') return
-    // Fetch every lab once the landing has settled, so the first crossing does not wait.
-    const id = setTimeout(() => LABS.forEach((x) => void fetchLab(x)), 1500)
+    document.title = world ? `Gravity: ${world.name}` : 'Gravity'
+    if (world) markSeen(world.id)
+    if (world) return
+    // Fetch every world once the map has settled, so the first crossing does not wait.
+    const id = setTimeout(() => WORLDS.forEach((w) => void fetchWorld(w)), 1500)
     return () => clearTimeout(id)
-  }, [route])
+  }, [world])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(GUIDE, guide ? 'open' : 'closed')
+    } catch {
+      /* storage may be unavailable */
+    }
+  }, [guide])
 
   const go = (to: Route, x: number, y: number) => {
-    const lab = LABS.find((l) => l.id === to)
+    const w = byId(to)
     portal(
       async () => {
-        if (lab) await fetchLab(lab)
+        if (w) await fetchWorld(w)
         flushSync(() => {
-          history.pushState(null, '', to === 'home' ? '#/' : `#/${to}`)
+          history.pushState(null, '', w ? `#/${to}` : '#/')
           setRoute(to)
         })
-        if (lab) await settled()
+        if (w) await settled()
       },
       x,
       y,
-      to !== 'home',
+      !!w,
     )
   }
-  setHome((x, y) => go('home', x, y))
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement).closest?.('input,textarea,select,[contenteditable]')) return
+      if (e.metaKey || e.ctrlKey || e.altKey) return
+      if (e.key === '?') {
+        e.preventDefault()
+        setGuide((g) => !g)
+      } else if (e.key === 'Escape') {
+        if (document.querySelector('.gx-guide[data-open="true"]')) setGuide(false)
+        else if (routeRef.current !== 'home') go('home', innerWidth / 2, innerHeight / 2)
+      }
+    }
+    addEventListener('keydown', key)
+    return () => removeEventListener('keydown', key)
+  })
+
   const home = (e: MouseEvent<HTMLAnchorElement>) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
     e.preventDefault()
-    go('home', e.clientX, e.clientY)
+    if (world) go('home', e.clientX, e.clientY)
   }
 
-  if (route === 'home') return <Home doors={LABS} onEnter={(id, x, y) => go(id as LabId, x, y)} />
-  const lab = route
-  const View = ready[lab] ?? views[lab]
-  // Stage labs fill the window and carry their own way back to the map.
-  if (LABS.find((l) => l.id === lab && 'stage' in l))
-    return (
-      <Suspense fallback={<div className="loading" aria-label="Loading" />}>
-        <View />
-      </Suspense>
-    )
+  const View = world ? (ready[world.id] ?? views[world.id]!) : null
+  const guided = !!world && !world.legacy
+  const open = guided && guide
+  const loading = <div className="gx-loading" aria-label="Loading" />
+
   return (
-    <div className="app">
-      <nav className="rail" aria-label="Labs">
-        <a className="brand" href="#/" onClick={home}>
-          <img src="/mark.svg" width="28" height="28" alt="" />
-          <span>
-            <b>Gravity</b>
-            <small>math · engine · light</small>
-          </span>
+    <div className="gx" data-view={!world ? 'index' : world.legacy ? 'legacy' : 'deck'}>
+      <Sky />
+      <header className="gx-bar">
+        <a className="gx-brand" href="#/" onClick={home} aria-label="Gravity: all labs" title="All labs  Esc">
+          gravity
         </a>
-        <ul>
-          {LABS.map((l) => (
-            <li key={l.id}>
-              <a href={`#/${l.id}`} aria-current={l.id === lab ? 'page' : undefined}>
-                <span className="glyph" aria-hidden>
-                  {l.glyph}
-                </span>
-                <span className="rail-text">
-                  <span>{l.name}</span>
-                  <small>{l.blurb}</small>
-                </span>
-              </a>
-            </li>
-          ))}
-        </ul>
-        <p className="rail-foot">
-          Computed in your browser by a Rust engine compiled to WebAssembly. Every number says how it was obtained:{' '}
-          <span className="tag tag-exact">exact</span> <span className="tag tag-pn">1PN</span> <span className="tag tag-leading">leading</span>{' '}
-          <span className="tag tag-numerical">numerical</span>
-        </p>
-      </nav>
-      <main>
-        <Suspense fallback={<div className="loading" aria-label="Loading" />}>
-          <View />
-        </Suspense>
-      </main>
+        <div className="gx-modes" ref={setModes} />
+        <div className="gx-end">
+          {guided && (
+            <button type="button" className="gx-key-btn" aria-expanded={guide} onClick={() => setGuide((g) => !g)} title="Explain this  ?">
+              {guide ? 'Hide the explanation' : 'How this works'}
+            </button>
+          )}
+        </div>
+        {world && (
+          <div className="gx-crumb">
+            <h1>{world.name}</h1>
+            <p>{world.blurb}</p>
+          </div>
+        )}
+      </header>
+
+      <ModeSlot.Provider value={modes}>
+        <ToolSlot.Provider value={slot}>
+          <ReadoutSlot.Provider value={readout}>
+            <InsetSlot.Provider value={inset}>
+              <GuideSlot.Provider value={open ? guideEl : null}>
+                <main className="gx-portal" key={route} data-guide={open ? 'open' : undefined}>
+                  {!world || !View ? (
+                    <Index onEnter={(id, x, y) => go(id, x, y)} />
+                  ) : world.legacy ? (
+                    <div className="gx-legacy">
+                      <Suspense fallback={loading}>
+                        <View />
+                      </Suspense>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="gx-deck">
+                        <Suspense fallback={loading}>
+                          <View />
+                        </Suspense>
+                      </div>
+                      <aside className="gx-rail" aria-label="Notes">
+                        <section className="gx-sec">
+                          <h2>Inputs</h2>
+                          <div className="gx-sec-body" ref={setSlot} />
+                        </section>
+                        <section className="gx-sec">
+                          <h2>Results</h2>
+                          <div className="gx-sec-body" ref={setReadout} />
+                        </section>
+                        <section className="gx-sec">
+                          <h2>Plot</h2>
+                          <div className="gx-sec-body" ref={setInset} />
+                        </section>
+                      </aside>
+                      <aside className="gx-guide" data-open={open} aria-label="How this lab works" inert={!open}>
+                        <div className="gx-guide-head">
+                          <button type="button" className="gx-x" aria-label="Hide the explanation" onClick={() => setGuide(false)}>
+                            <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden>
+                              <path d="M2 2.4c3 3.2 6.4 6 9.8 9.4M11.6 2.2C8.4 5.6 5.4 8.6 2.4 11.8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" fill="none" />
+                            </svg>
+                          </button>
+                        </div>
+                        <div className="gx-guide-slot">
+                          <div ref={setGuideEl} />
+                          {world && <WorldNotes id={world.id} />}
+                        </div>
+                      </aside>
+                    </>
+                  )}
+                </main>
+              </GuideSlot.Provider>
+            </InsetSlot.Provider>
+          </ReadoutSlot.Provider>
+        </ToolSlot.Provider>
+      </ModeSlot.Provider>
+
+      <Ledge current={world?.id ?? null} onGo={go} />
     </div>
+  )
+}
+
+/** Every lab, listed along the foot of the screen. */
+function Ledge({ current, onGo }: { current: string | null; onGo: (id: string, x: number, y: number) => void }) {
+  return (
+    <nav className="gx-ledge" aria-label="Labs">
+      {WORLDS.map((w, i) => (
+        <a
+          key={w.id}
+          href={`#/${w.id}`}
+          className="gx-stick"
+          aria-current={current === w.id ? 'page' : undefined}
+          onClick={(e) => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
+            e.preventDefault()
+            if (current === w.id) return
+            const r = e.currentTarget.getBoundingClientRect()
+            onGo(w.id, r.left + r.width / 2, r.top + r.height / 2)
+          }}
+        >
+          {w.name}
+        </a>
+      ))}
+    </nav>
   )
 }

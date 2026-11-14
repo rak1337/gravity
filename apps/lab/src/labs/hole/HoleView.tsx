@@ -5,7 +5,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { reducedMotion, useFrame, useLatest, useSize } from '../../lib/hooks.ts'
 import { SpacetimeRenderer, kerrGeometry, type ColourMode } from '../../lib/spacetime.ts'
-import { duration, fix, sci } from '../../lib/format.ts'
 import type { ResultOf } from '@gravity/engine'
 
 export interface Pose {
@@ -47,6 +46,8 @@ export function HoleView(p: {
   /** Called every frame while falling with engine-interpolated values. */
   onFallFrame?: (f: { r: number; tau: number; t: number; rate: number; v: number; unit: number }) => void
   resetKey: string
+  /** Where the hole sits, as a shift of the lens in units of the screen height: [right, up]. */
+  lens: [number, number]
 }) {
   const [ref, size] = useSize<HTMLDivElement>()
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -64,6 +65,10 @@ export function HoleView(p: {
     ly: 0,
   })
   const offset = useRef({ incl: 0 })
+  // Zoom multiplies the step's camera distance; eased in log like everything else.
+  const zoom = useRef({ goal: 1, now: 1 })
+  const pointers = useRef(new Map<number, [number, number]>())
+  const pinch = useRef<number | null>(null)
   const fallTau = useRef(0)
   const clock = useRef(0)
   const profile = useRef<Float32Array | null>(null)
@@ -76,6 +81,7 @@ export function HoleView(p: {
   // A new step: forget the drag offset and the head turn, restart any fall.
   useEffect(() => {
     offset.current.incl = 0
+    zoom.current.goal = 1
     cur.current.yaw = 0
     cur.current.pitch = 0
     fallTau.current = 0
@@ -109,15 +115,14 @@ export function HoleView(p: {
     c.dist = Math.exp(Math.log(c.dist) + (Math.log(goal.dist) - Math.log(c.dist)) * k)
     c.fov = Math.exp(Math.log(c.fov) + (Math.log(goal.fov) - Math.log(c.fov)) * k)
     c.mode = goal.mode
-    // Keep the hole clear of the step's text: to the right of it on a wide screen, above it on a phone.
-    const { w, h } = s.size
-    const lx = w > 760 ? (2 * Math.min(230, w * 0.16)) / h : 0
-    const ly = w > 760 ? 0 : 0.42
+    const [lx, ly] = s.lens
     c.lx += (lx - c.lx) * k
     c.ly += (ly - c.ly) * k
 
     const { rh } = kerrGeometry(c.spin)
-    let radius = c.dist
+    const z = zoom.current
+    z.now = Math.exp(Math.log(z.now) + (Math.log(z.goal) - Math.log(z.now)) * (still ? 1 : 1 - Math.exp(-dt * 6)))
+    let radius = Math.max(rh * 1.6 + 0.4, c.dist * z.now)
     let phi = c.phi
     let beta: [number, number, number] = [0, 0, 0]
     let adapt = 0
@@ -159,8 +164,8 @@ export function HoleView(p: {
           hotspot: false,
           hotspotR: 8,
           throat: 1,
-          exposure: 1.1,
-          bloom: 0.85,
+          exposure: 1.0,
+          bloom: 0.5,
           adapt,
           dt,
           step: 0.06,
@@ -180,17 +185,51 @@ export function HoleView(p: {
   })
 
   const last = useRef<[number, number] | null>(null)
+  const zoomBy = (f: number) => {
+    const z = zoom.current
+    const { rh } = kerrGeometry(cur.current.spin)
+    const lo = (rh * 1.6 + 0.4) / cur.current.dist
+    z.goal = Math.max(lo, Math.min(5, z.goal * f))
+    if (!dragged) setDragged(true)
+  }
   return (
     <div
-      className="hole"
+      className="gx-hole"
       ref={ref}
       role="img"
       aria-label="A ray-traced spinning black hole with its accretion disk. Drag to move around it."
+      tabIndex={0}
+      onWheel={(e) => {
+        if (p.fall) return
+        zoomBy(Math.exp(e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015)))
+      }}
+      onDoubleClick={() => {
+        zoom.current.goal = 1
+        offset.current.incl = 0
+      }}
+      onKeyDown={(e) => {
+        if (p.fall) return
+        if (e.key === '+' || e.key === '=') zoomBy(1 / 1.25)
+        else if (e.key === '-' || e.key === '_') zoomBy(1.25)
+        else if (e.key === '0') zoom.current.goal = 1
+      }}
       onPointerDown={(e) => {
+        pointers.current.set(e.pointerId, [e.clientX, e.clientY])
         last.current = [e.clientX, e.clientY]
         e.currentTarget.setPointerCapture(e.pointerId)
       }}
       onPointerMove={(e) => {
+        const pts = pointers.current
+        if (pts.has(e.pointerId)) pts.set(e.pointerId, [e.clientX, e.clientY])
+        if (pts.size >= 2) {
+          // Two fingers: pinch to zoom.
+          const [a, b] = [...pts.values()] as [[number, number], [number, number]]
+          const d = Math.hypot(a[0] - b[0], a[1] - b[1])
+          if (pinch.current && !p.fall) zoomBy(pinch.current / d)
+          pinch.current = d
+          last.current = null
+          return
+        }
         if (!last.current) return
         const dx = e.clientX - last.current[0]
         const dy = e.clientY - last.current[1]
@@ -204,29 +243,22 @@ export function HoleView(p: {
         }
         if (!dragged && Math.abs(dx) + Math.abs(dy) > 2) setDragged(true)
       }}
-      onPointerUp={() => (last.current = null)}
-      onPointerCancel={() => (last.current = null)}
+      onPointerUp={(e) => {
+        pointers.current.delete(e.pointerId)
+        pinch.current = null
+        last.current = null
+      }}
+      onPointerCancel={(e) => {
+        pointers.current.delete(e.pointerId)
+        pinch.current = null
+        last.current = null
+      }}
     >
       <canvas ref={canvas} />
-      {err && <p className="hole-err">This needs WebGL 2 with float render targets: {err}</p>}
-      <p className="hole-hint" data-gone={dragged}>
-        {p.fall ? 'Drag to look around' : 'Drag to move around the hole'}
+      {err && <p className="gx-hole-err">This needs WebGL 2 with float render targets: {err}</p>}
+      <p className="gx-hole-hint" data-gone={dragged}>
+        {p.fall ? 'Drag to look around' : 'Drag to orbit, scroll or pinch to zoom'}
       </p>
     </div>
   )
-}
-
-/** The fall's live readout, written straight into the DOM every frame (no React renders). */
-export function useFallReadout() {
-  const el = useRef<HTMLDivElement>(null)
-  const write = (f: { r: number; tau: number; t: number; rate: number; v: number; unit: number }) => {
-    if (!el.current) return
-    const rate = f.rate < 1e-3 ? sci(f.rate, 2) : fix(f.rate, 3)
-    el.current.innerHTML =
-      `<span><b>${fix(f.r, 2)} M</b> from the centre</span>` +
-      `<span>your clock <b class="t-gold">${duration(f.tau * f.unit)}</b></span>` +
-      `<span>far away <b class="t-slow">${duration(f.t * f.unit)}</b></span>` +
-      `<span>your clock runs at <b>${rate}</b> of theirs</span>`
-  }
-  return [el, write] as const
 }

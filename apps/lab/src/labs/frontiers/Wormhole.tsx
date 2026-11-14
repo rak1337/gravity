@@ -84,7 +84,7 @@ export function Wormhole() {
   )
 }
 
-function Spacetime({ M }: { M: T | null }) {
+export function Spacetime({ M }: { M: T | null }) {
   const [ref, size] = useSize<HTMLDivElement>()
   const canvas = useRef<HTMLCanvasElement>(null)
   const st = useLatest({ M, size })
@@ -133,7 +133,7 @@ function Spacetime({ M }: { M: T | null }) {
       const tB = interp(M.tau, M.t, k)
       const xB = interp(M.t, M.x, tB)
       const back = tB - k > xB // the link reaches further back than light could
-      g.strokeStyle = back ? 'rgba(255,122,89,0.75)' : 'rgba(127,227,212,0.28)'
+      g.strokeStyle = back ? 'rgba(255,92,58,0.75)' : 'rgba(127,227,212,0.28)'
       g.lineWidth = back ? 1.3 : 1
       g.beginPath()
       g.moveTo(X(xB), Y(tB))
@@ -144,9 +144,9 @@ function Spacetime({ M }: { M: T | null }) {
     // Chronology horizon.
     if (M.chronology_horizon_yr !== null) {
       const y = Y(M.chronology_horizon_yr)
-      g.fillStyle = 'rgba(255,122,89,0.07)'
+      g.fillStyle = 'rgba(255,92,58,0.07)'
       g.fillRect(L, top, R - L, y - top)
-      g.strokeStyle = 'rgba(255,122,89,0.5)'
+      g.strokeStyle = 'rgba(255,92,58,0.5)'
       g.setLineDash([6, 5])
       g.beginPath()
       g.moveTo(L, y)
@@ -240,7 +240,7 @@ function Spacetime({ M }: { M: T | null }) {
       <canvas ref={canvas} />
       <div className="stage-cap">
         <span>
-          <b style={{ color: INK.gold }}>●</b> B’s own years · thin lines join equal clock readings through the throat
+          <b style={{ color: INK.gold }}>●</b> B’s own years; thin lines join equal clock readings through the throat
         </span>
       </div>
     </div>
@@ -255,7 +255,7 @@ function niceStep(raw: number) {
 }
 
 /** The Ellis throat as a rotating surface of revolution, with a pulse falling through it. */
-function Embedding({ M }: { M: T | null }) {
+export function Embedding({ M }: { M: T | null }) {
   const [ref, size] = useSize<HTMLDivElement>()
   const canvas = useRef<HTMLCanvasElement>(null)
   const { orbit, handlers, touched } = useOrbit({ yaw: 0.3, pitch: 0.32 })
@@ -322,7 +322,7 @@ function Embedding({ M }: { M: T | null }) {
     <div className="stage obs-stage" ref={ref} {...handlers} style={{ height: 340, minHeight: 0 }} role="img" aria-label="Embedding diagram of a wormhole throat">
       <canvas ref={canvas} />
       <div className="stage-tl">
-        <span>Embedding diagram · Ellis throat</span>
+        <span>The Ellis throat, embedded</span>
         <span className="muted">drag to turn</span>
       </div>
     </div>

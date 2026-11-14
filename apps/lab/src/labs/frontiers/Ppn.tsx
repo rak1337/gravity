@@ -7,9 +7,9 @@ import { INK } from '../../lib/color.ts'
 import type { PpnBound } from '@gravity/engine'
 import { MONO, mix } from './shared.ts'
 
-type Zoom = '1e-4' | '1e-3' | '1e-1'
-type Mode = 'free' | 'bd'
-const OMEGAS = [1, 10, 500, 40000]
+export type Zoom = '1e-4' | '1e-3' | '1e-1'
+export type Mode = 'free' | 'bd'
+export const OMEGAS = [1, 10, 500, 40000]
 const COLORS = [INK.gold, INK.light, INK.grav, INK.fast]
 
 export function Ppn() {
@@ -113,7 +113,7 @@ export function Ppn() {
   )
 }
 
-function Pull({ b }: { b: PpnBound }) {
+export function Pull({ b }: { b: PpnBound }) {
   const p = b.pull
   const w = Math.min(Math.abs(p), 5) / 5
   const tone = Math.abs(p) < 1 ? INK.light : Math.abs(p) < 3 ? INK.gold : INK.slow
@@ -134,7 +134,7 @@ function Pull({ b }: { b: PpnBound }) {
 }
 
 /** The γ–β plane with each bound drawn as a 1σ and 2σ band, and their joint χ² as shading. */
-function Plane(p: { bounds: PpnBound[]; zoom: number; g: number; b: number; bd: { omega: number; g: number }[]; onPick: (g: number, b: number) => void }) {
+export function Plane(p: { bounds: PpnBound[]; zoom: number; g: number; b: number; bd: { omega: number; g: number }[]; onPick: (g: number, b: number) => void }) {
   const [ref, size] = useSize<HTMLDivElement>()
   const canvas = useRef<HTMLCanvasElement>(null)
   const shade = useRef<{ key: string; img: HTMLCanvasElement | null }>({ key: '', img: null })
@@ -155,8 +155,7 @@ function Plane(p: { bounds: PpnBound[]; zoom: number; g: number; b: number; bd: 
     const s = Math.min(size.w, size.h) / 2 / zoom
     const X = (x: number) => cx + x * s
     const Y = (y: number) => cy - y * s
-    ctx.fillStyle = '#05070b'
-    ctx.fillRect(0, 0, size.w, size.h)
+    ctx.clearRect(0, 0, size.w, size.h)
     // χ² shading, rendered at low resolution and cached until the bounds, zoom or size change.
     const key = `${zoom}|${size.w}x${size.h}|${bounds.length}`
     if (shade.current.key !== key && bounds.length) {
@@ -324,7 +323,7 @@ function Plane(p: { bounds: PpnBound[]; zoom: number; g: number; b: number; bd: 
       <canvas ref={canvas} />
       <div className="stage-tl">
         <span>The γ–β plane</span>
-        <span className="muted">bands: 1σ and 2σ · glow: joint fit</span>
+        <span className="muted">bands at 1σ and 2σ, glow where they agree</span>
       </div>
     </div>
   )

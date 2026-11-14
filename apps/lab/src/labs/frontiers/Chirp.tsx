@@ -9,14 +9,14 @@ import { MONO, interp, mix } from './shared.ts'
 
 type C = ResultOf<'gw.chirp'>
 
-const EVENTS = [
+export const EVENTS = [
   ['GW150914', 36, 29, 410],
   ['GW170817', 1.46, 1.27, 40],
   ['GW190521', 85, 66, 5300],
   ['Supermassive pair', 4e6, 3e6, 1000],
 ] as const
 
-type Pace = '1' | '0.1' | '0.02'
+export type Pace = '1' | '0.1' | '0.02'
 
 export function Chirp() {
   const [m1, setM1] = usePersist('fr.gw.m1', 36)
@@ -119,7 +119,7 @@ export function Chirp() {
 }
 
 /** A ring of free test masses distorted by h₊. */
-function Ring({ D, pace }: { D: C | null; pace: number }) {
+export function Ring({ D, pace }: { D: C | null; pace: number }) {
   const [ref, size] = useSize<HTMLDivElement>()
   const canvas = useRef<HTMLCanvasElement>(null)
   const hud = useRef<HTMLDivElement>(null)
@@ -134,8 +134,7 @@ function Ring({ D, pace }: { D: C | null; pace: number }) {
     const { D, size, pace, still } = st.current
     if (!c || !size.w || !D || !D.t.length) return
     const g = fit(c, size.w, size.h)
-    g.fillStyle = '#05070b'
-    g.fillRect(0, 0, size.w, size.h)
+    g.clearRect(0, 0, size.w, size.h)
     const t0 = D.t[0]!
     const span = -t0
     // Wall-clock duration of one pass, with a pause at the end.
@@ -204,7 +203,7 @@ function Ring({ D, pace }: { D: C | null; pace: number }) {
     g.fillStyle = INK.muted
     g.font = `11px ${MONO}`
     g.textAlign = 'center'
-    g.fillText('strain exaggerated ~10²⁰× · test masses in free fall', cx, size.h - 10)
+    g.fillText('test masses in free fall, strain exaggerated about 10²⁰ times', cx, size.h - 10)
     const el = hud.current
     if (el) el.textContent = `t ${tNow < -1 ? duration(-tNow, 3) : `${sci(-tNow * 1e3, 3)} ms`} to merger\nf ${sci(f, 3)} Hz\nh ${sci(h, 3)}`
   })
@@ -221,7 +220,7 @@ function Ring({ D, pace }: { D: C | null; pace: number }) {
 }
 
 /** Play the engine's waveform as sound, at true pitch or shifted up. */
-function Listen({ D }: { D: C }) {
+export function Listen({ D }: { D: C }) {
   const [playing, setPlaying] = useState<number | null>(null)
   const ctx = useRef<AudioContext | null>(null)
   useEffect(() => () => void ctx.current?.close(), [])
