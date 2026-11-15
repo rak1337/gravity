@@ -12,7 +12,7 @@ export type Frame = 'proper' | 'comoving' | 'conformal'
  * The Davis–Lineweaver diagram: our worldline up the middle, the past light cone, the Hubble
  * sphere and both horizons. Every curve is an engine array; the canvas only maps them to pixels.
  */
-export function LightCone({ D, frame, z }: { D: LC; frame: Frame; z: number }) {
+export function LightCone({ D, frame, z, bare }: { D: LC; frame: Frame; z: number; bare?: boolean }) {
   const [ref, size] = useSize<HTMLDivElement>()
   const canvas = useRef<HTMLCanvasElement>(null)
   const hud = useRef<HTMLDivElement>(null)
@@ -53,7 +53,7 @@ export function LightCone({ D, frame, z }: { D: LC; frame: Frame; z: number }) {
     const Y = (y: number) => m.t + ih - (y / yMax) * ih
 
     // Frame and grid.
-    g.font = `11px ${MONO}`
+    g.font = `13px ${MONO}`
     g.strokeStyle = 'rgba(255,255,255,0.06)'
     g.fillStyle = INK.muted
     g.lineWidth = 1
@@ -178,14 +178,14 @@ export function LightCone({ D, frame, z }: { D: LC; frame: Frame; z: number }) {
       dot(g, X(xE), Y(yE), INK.slow, 5)
       dot(g, X(x), Y(y), '#ffffff', 4, INK.light)
       g.fillStyle = INK.ink
-      g.font = `12px ${SANS}`
+      g.font = `14px ${SANS}`
       g.textAlign = X(xE) > cx + iw * 0.3 ? 'right' : 'left'
       g.textBaseline = 'bottom'
       g.fillText(`light leaves z = ${q.z < 10 ? fix(q.z, 2) : fix(q.z, 0)}`, X(xE) + (g.textAlign === 'right' ? -8 : 8), Y(yE) - 4)
     }
     dot(g, cx, Y(yNow), INK.gold, 5)
     g.fillStyle = INK.gold
-    g.font = `12px ${SANS}`
+    g.font = `14px ${SANS}`
     g.textAlign = 'left'
     g.textBaseline = 'bottom'
     g.fillText('us, now', cx + 8, Y(yNow) - 4)
@@ -193,7 +193,7 @@ export function LightCone({ D, frame, z }: { D: LC; frame: Frame; z: number }) {
     // Curve labels near the top.
     const lab = (txt: string, x: number, y: number, col: string) => {
       g.fillStyle = col
-      g.font = `11px ${MONO}`
+      g.font = `13px ${MONO}`
       g.textAlign = 'left'
       g.textBaseline = 'middle'
       const tw = g.measureText(txt).width
@@ -227,7 +227,7 @@ export function LightCone({ D, frame, z }: { D: LC; frame: Frame; z: number }) {
 
     // Axis titles.
     g.fillStyle = INK.muted
-    g.font = `12px ${SANS}`
+    g.font = `14px ${SANS}`
     g.textAlign = 'center'
     g.textBaseline = 'bottom'
     g.fillText(proper ? 'proper distance, Gly' : 'comoving distance, Gly', cx, H - 2)
@@ -241,16 +241,16 @@ export function LightCone({ D, frame, z }: { D: LC; frame: Frame; z: number }) {
 
   return (
     <div
-      className="stage"
+      className={bare ? 'gx-fill' : 'stage'}
       ref={ref}
-      style={{ height: 'min(110vw, 560px)' }}
+      style={bare ? undefined : { height: 'min(110vw, 560px)' }}
       role="img"
       aria-label="Spacetime diagram of the expanding universe with our past light cone, the Hubble sphere and the horizons"
       onPointerMove={(e) => setHover(e.clientY - e.currentTarget.getBoundingClientRect().top)}
       onPointerLeave={() => setHover(null)}
     >
       <canvas ref={canvas} />
-      <div className="hud" ref={hud} style={{ whiteSpace: 'pre', left: 56, right: 'auto', top: 26, background: 'rgba(5,7,11,0.72)', padding: '4px 8px', borderRadius: 6 }} />
+      <div className={bare ? 'gx-cone-hud' : 'hud'} ref={hud} style={bare ? undefined : { whiteSpace: 'pre', left: 56, right: 'auto', top: 26, background: 'rgba(5,7,11,0.72)', padding: '4px 8px', borderRadius: 6 }} />
     </div>
   )
 }

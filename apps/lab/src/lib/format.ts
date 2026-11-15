@@ -15,7 +15,7 @@ export function sci(x: number, digits = 3): string {
   }
   const e = Math.floor(Math.log10(a))
   let m = x / 10 ** e
-  if (Math.abs(m) >= 9.9995 && digits <= 4) {
+  if (Math.abs(Number(m.toFixed(digits - 1))) >= 10) {
     m /= 10
     return `${minus(m.toFixed(digits - 1))} × 10${sup(e + 1)}`
   }

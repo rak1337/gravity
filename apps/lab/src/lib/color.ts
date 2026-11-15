@@ -1,14 +1,14 @@
 // The lab's colour language, plus physically based colours for Doppler-shifted light.
 
 export const INK = {
-  slow: '#ff7a59', // clock runs slow / redshift
-  fast: '#6aa8ff', // clock runs fast / blueshift
-  gold: '#f2b65a', // proper time, the traveller's clock
-  light: '#7fe3d4', // light, null rays, light cones
-  grav: '#b493ff', // gravity term
-  motion: '#6aa8ff', // motion term
-  muted: '#8b919b',
-  ink: '#ebe7de',
+  slow: '#ff6b8b', // clock runs slow / redshift: hydrogen red
+  fast: '#8fb8ff', // clock runs fast / blueshift: a hot blue-white star
+  gold: '#ffc76b', // proper time, the traveller's clock: a sun
+  light: '#cfe0ff', // light, null rays, light cones: starlight
+  grav: '#c6a0ff', // gravity term
+  motion: '#8fb8ff', // motion term
+  muted: 'rgba(238, 240, 247, 0.48)',
+  ink: '#eef0f7',
 }
 
 /** Approximate sRGB of a blackbody at temperature T (K), normalised to max channel 1. */

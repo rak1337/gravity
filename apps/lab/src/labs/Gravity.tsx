@@ -70,7 +70,7 @@ export default function Gravity() {
         <Funnel body={body} r={r} motion={motion} />
         <div className="panel">
           <h4>Clock</h4>
-          <Select label="Body" value={id} onChange={setId} options={(bodies.data ?? []).map((b) => [b.id, `${b.name} · ${b.kind}`] as const)} />
+          <Select label="Body" value={id} onChange={setId} options={(bodies.data ?? []).map((b) => [b.id, `${b.name} (${b.kind})`] as const)} />
           {body && (
             <p className="small muted" style={{ margin: 0 }}>
               {body.note} Mass {sci(body.mass_solar, 3)} M☉, radius {length(body.radius_m)}, r<sub>s</sub> = {length(body.rs_m)}.
@@ -83,7 +83,7 @@ export default function Gravity() {
             max={Math.max(rMin * 1e6, 1e4)}
             log
             onChange={setRr}
-            format={(x) => (body ? `${sci(x, 4)} · ${length(x * body.rs_m)}` : sci(x, 4))}
+            format={(x) => (body ? `${sci(x, 4)}, or ${length(x * body.rs_m)}` : sci(x, 4))}
           />
           <div className="chips">
             {body && !body.horizon_m && (
@@ -315,7 +315,7 @@ function Funnel({ body, r, motion }: { body: Body | undefined; r: number; motion
     const zc = zAt(shown)
     const ang = motion === 'circular' ? t * 0.9 : motion === 'freefall' ? 0 : -0.5
     if (motion === 'circular') {
-      g.strokeStyle = '#f2b65a55'
+      g.strokeStyle = '#ffb02055'
       g.lineWidth = 1
       g.beginPath()
       for (let j = 0; j <= 96; j++) {
@@ -327,8 +327,8 @@ function Funnel({ body, r, motion }: { body: Body | undefined; r: number; motion
     }
     const [x, y] = proj(shown, ang - spin.current + 0.6, zc)
     const glow = g.createRadialGradient(x, y, 0, x, y, 18)
-    glow.addColorStop(0, '#f2b65acc')
-    glow.addColorStop(1, '#f2b65a00')
+    glow.addColorStop(0, '#ffb020cc')
+    glow.addColorStop(1, '#ffb02000')
     g.fillStyle = glow
     g.beginPath()
     g.arc(x, y, 18, 0, Math.PI * 2)
@@ -349,7 +349,7 @@ function Funnel({ body, r, motion }: { body: Body | undefined; r: number; motion
     g.stroke()
     if (r > rOut) {
       g.fillStyle = INK.muted
-      g.font = '11px "JetBrains Mono Variable", monospace'
+      g.font = '11px "Literata Variable", Georgia, serif'
       g.textAlign = 'left'
       g.fillText('clock is farther out →', x + 14, y + 4)
     }
@@ -365,7 +365,7 @@ function Funnel({ body, r, motion }: { body: Body | undefined; r: number; motion
     g.stroke()
     g.fillStyle = INK.muted
     g.textAlign = 'right'
-    g.font = '11px "Instrument Sans Variable", sans-serif'
+    g.font = 'italic 11px \"Literata Variable\", Georgia, serif'
     g.fillText('far away', fx - 20, fy + 4)
     // depth note
     g.textAlign = 'left'
@@ -393,7 +393,7 @@ function Funnel({ body, r, motion }: { body: Body | undefined; r: number; motion
       <canvas ref={canvas} />
       <div className="stage-tl">
         <span>{body?.name ?? '…'}: curved space, seen from the side</span>
-        <span className="muted">drag to turn · colour = how slow a hovering clock runs</span>
+        <span className="muted">Drag to turn. Colour shows how slowly a hovering clock runs</span>
       </div>
       <Legend />
     </div>

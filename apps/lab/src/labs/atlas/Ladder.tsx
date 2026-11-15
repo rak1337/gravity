@@ -133,8 +133,8 @@ export function Ladder({ data, error, groups, sel, setSel, verdict }: Props) {
     g.fillStyle = '#04060a'
     g.fillRect(0, 0, W, H)
     const ember = g.createRadialGradient(spine, top - 20, 0, spine, top - 20, L.wide ? 380 : 260)
-    ember.addColorStop(0, 'rgba(255,122,89,0.17)')
-    ember.addColorStop(1, 'rgba(255,122,89,0)')
+    ember.addColorStop(0, 'rgba(255,92,58,0.17)')
+    ember.addColorStop(1, 'rgba(255,92,58,0)')
     g.fillStyle = ember
     g.fillRect(0, 0, W, bottom)
     const calm = g.createRadialGradient(spine, bottom + 20, 0, spine, bottom + 20, L.wide ? 320 : 220)
@@ -147,7 +147,7 @@ export function Ladder({ data, error, groups, sel, setSel, verdict }: Props) {
     const yOf = (e: number) => bottom - ((e - LO) / (HI - LO)) * (bottom - top)
     const x0 = L.wide ? spine - 300 : spine
     const x1 = L.wide ? spine + 300 : W - 12
-    g.font = '10px "Instrument Sans Variable", sans-serif'
+    g.font = 'italic 10px \"Literata Variable\", Georgia, serif'
     g.textAlign = 'right'
     for (let e = LO; e <= 1; e++) {
       const y = Math.round(yOf(e))
@@ -165,8 +165,8 @@ export function Ladder({ data, error, groups, sel, setSel, verdict }: Props) {
     // the spine: cool where clocks barely differ, ember where they barely tick
     const sp = g.createLinearGradient(0, bottom, 0, top)
     sp.addColorStop(0, 'rgba(127,227,212,0.3)')
-    sp.addColorStop(0.55, 'rgba(242,182,90,0.6)')
-    sp.addColorStop(1, 'rgba(255,122,89,1)')
+    sp.addColorStop(0.55, 'rgba(255,176,32,0.6)')
+    sp.addColorStop(1, 'rgba(255,92,58,1)')
     g.fillStyle = sp
     g.fillRect(spine - 1, top - 10, 2, bottom - top + 20)
     g.globalAlpha = 0.22
@@ -309,7 +309,7 @@ export function Ladder({ data, error, groups, sel, setSel, verdict }: Props) {
       </div>
       <div className="flight-toggles">
         <span className="small muted">
-          {cur ? `${cur.model} · per day ${duration(Math.abs(cur.per_day_s))} ${cur.per_day_s < 0 ? 'lost' : 'gained'}` : ''}
+          {cur ? `${cur.model}, per day ${duration(Math.abs(cur.per_day_s))} ${cur.per_day_s < 0 ? 'lost' : 'gained'}` : ''}
         </span>
       </div>
     </section>
@@ -365,10 +365,10 @@ function dial(g: CanvasRenderingContext2D, cx: number, cy: number, R: number, t:
   g.arc(cx, cy, 2.6, 0, Math.PI * 2)
   g.fill()
   g.textAlign = 'center'
-  g.font = '600 10px "Instrument Sans Variable", sans-serif'
+  g.font = 'italic 500 14px \"Literata Variable\", Georgia, serif'
   g.fillStyle = INK.muted
-  g.fillText(label.toUpperCase(), cx, cy - R - 12)
-  g.font = '13px "JetBrains Mono Variable", monospace'
+  g.fillText(label, cx, cy - R - 12)
+  g.font = '13px "Literata Variable", Georgia, serif'
   g.fillStyle = col
   g.fillText(duration(t, 4), cx, cy + R + 24)
 }

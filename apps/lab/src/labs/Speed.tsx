@@ -189,7 +189,7 @@ function Sky({ beta, gamma }: { beta: number; gamma: number }) {
     g.strokeStyle = '#ffffff14'
     g.lineWidth = 1
     g.fillStyle = '#ffffff40'
-    g.font = '11px "JetBrains Mono Variable", monospace'
+    g.font = '11px "Literata Variable", Georgia, serif'
     for (const a of [30, 60, 90, 120, 150, 180]) {
       g.beginPath()
       g.arc(cx, cy, (R * a) / 180, 0, Math.PI * 2)
@@ -330,7 +330,7 @@ function LightClocks({ beta, gamma }: { beta: number; gamma: number }) {
     g.stroke()
     drawClock(g, x0, top, L, yMove, INK.gold)
     g.fillStyle = INK.muted
-    g.font = '12px "Instrument Sans Variable", sans-serif'
+    g.font = 'italic 12px \"Literata Variable\", Georgia, serif'
     g.textAlign = 'center'
     g.fillText('at rest', left / 2, H - 14)
     g.fillText(`moving at ${beta < 0.001 ? sci(beta, 2) : fix(beta, 4)} c`, Math.min(W - 70, Math.max(left + 70, x0)), H - 14)

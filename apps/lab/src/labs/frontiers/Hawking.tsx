@@ -9,7 +9,7 @@ import { MONO, interpLogLog } from './shared.ts'
 
 type H = ResultOf<'hawking.evaporate'>
 
-const MASSES = [
+export const MASSES = [
   ['Asteroid, 10¹² kg', 1e12],
   ['Moon', 7.342e22],
   ['Earth', 5.972e24],
@@ -157,7 +157,7 @@ interface Spark {
 }
 
 /** The hole as an ember: colour from the engine's temperature curve, size from its mass. */
-function Glow({ D }: { D: H | null }) {
+export function Glow({ D }: { D: H | null }) {
   const [ref, size] = useSize<HTMLDivElement>()
   const canvas = useRef<HTMLCanvasElement>(null)
   const hud = useRef<HTMLDivElement>(null)
@@ -175,8 +175,7 @@ function Glow({ D }: { D: H | null }) {
     const { D, size, playing } = st.current
     if (!c || !size.w || !D) return
     const g = fit(c, size.w, size.h)
-    g.fillStyle = '#000'
-    g.fillRect(0, 0, size.w, size.h)
+    g.clearRect(0, 0, size.w, size.h)
     // Playback walks the engine's mass history at a steady pace. The history is uniform in time
     // to 90 % of the lifetime and logarithmic in the time left after that, so the final burst
     // gets as much screen time as the long quiet stretch before it.
@@ -247,7 +246,7 @@ function Glow({ D }: { D: H | null }) {
     g.fillStyle = INK.muted
     g.font = `11px ${MONO}`
     g.textAlign = 'center'
-    g.fillText('colour from the Hawking temperature · not to scale', cx, size.h - 14)
+    g.fillText('colour from the Hawking temperature, not to scale', cx, size.h - 14)
     const el = hud.current
     if (el)
       el.textContent =

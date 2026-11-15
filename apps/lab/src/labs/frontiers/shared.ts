@@ -86,8 +86,8 @@ export function interp(xs: ArrayLike<number>, ys: ArrayLike<number>, x: number):
   return ys[lo]! + u * (ys[hi]! - ys[lo]!)
 }
 
-export const MONO = '"JetBrains Mono Variable", ui-monospace, monospace'
-export const SANS = '"Instrument Sans Variable", system-ui, sans-serif'
+export const MONO = '"Literata Variable", Georgia, serif'
+export const SANS = 'italic "Literata Variable", Georgia, serif'
 
 /** Mix two #rrggbb colours. */
 export function mix(a: string, b: string, u: number, alpha = 1) {

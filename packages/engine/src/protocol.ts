@@ -286,6 +286,33 @@ export interface Ops {
       units: string
     },
   ]
+  /** Novikov–Thorne thin disk. Flux in Ṁ/M² per face, gas frame; `temperature_rel` = (F/F_peak)^¼. */
+  'kerr.disk': [
+    ({ spin: number } | { one_minus_spin: number; spin_sign?: number }) & {
+      r_out?: number
+      n?: number
+      mass_solar?: number
+      eddington?: number
+    },
+    Labelled & {
+      spin: number
+      r_in: number
+      efficiency: number
+      r: number[]
+      flux: number[]
+      temperature_rel: number[]
+      r_peak: number
+      flux_peak: number
+      r_half: number
+      mass_solar: number
+      eddington: number
+      luminosity_w: number
+      mdot_kg_s: number
+      t_peak_k: number
+      peak_photon_kev: number
+      units: string
+    },
+  ]
   'kerr.infall': [
     ({ spin: number } | { one_minus_spin: number; spin_sign?: number }) & {
       r_start?: number
@@ -306,6 +333,50 @@ export interface Ops {
       tau_to_singularity: number
       horizon_outer: number
       horizon_inner: number
+      mass_solar: number
+      time_unit_s: number
+      units: string
+    },
+  ]
+
+  /**
+   * Equatorial Kerr geodesics in ingoing Kerr coordinates, launched in the local ZAMO frame
+   * and followed through the outer horizon to the inner one. Positions are Kerr–Schild
+   * x + iy = (r + ia)e^{iφ̃}. `zamo_energy` is null inside the horizon.
+   */
+  'kerr.rays': [
+    ({ spin: number } | { one_minus_spin: number; spin_sign?: number }) & {
+      /** [x, y, direction in degrees from +x] per ray, up to 64. */
+      rays: [number, number, number][]
+      body?: 'light' | 'matter'
+      /** Launch speed for matter, fraction of c, measured by the local ZAMO. */
+      speed?: number
+      n?: number
+      r_escape?: number
+      max_lambda?: number
+      mass_solar?: number
+    },
+    Labelled & {
+      spin: number
+      body: 'light' | 'matter'
+      horizon_outer: number
+      horizon_inner: number
+      horizon_radius_drawn: number
+      inner_radius_drawn: number
+      rays: {
+        fate: 'escaped' | 'inner_horizon' | 'singularity' | 'orbiting'
+        x: number[]
+        y: number[]
+        r: number[]
+        lambda: number[]
+        zamo_energy: (number | null)[]
+        horizon_index: number | null
+        lambda_horizon: number | null
+        turns: number
+        energy: number
+        ang_mom: number
+      }[]
+      max_constraint_error: number
       mass_solar: number
       time_unit_s: number
       units: string

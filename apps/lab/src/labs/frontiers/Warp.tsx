@@ -7,9 +7,9 @@ import type { ResultOf } from '@gravity/engine'
 import { MONO, mix, projector, useOrbit } from './shared.ts'
 
 type W = ResultOf<'warp.alcubierre'>
-type Field = 'york' | 'energy'
+export type Field = 'york' | 'energy'
 
-const PRESETS = [
+export const PRESETS = [
   ['Gentle, 0.5c', 0.5, 4],
   ['Alcubierre’s plot, 1c', 1, 8],
   ['Faster than light, 2c', 2, 8],
@@ -117,7 +117,7 @@ export function Warp() {
 }
 
 /** The classic Alcubierre surface: the chosen field over the plane through the line of flight. */
-function WarpSurface({ W, field }: { W: W | null; field: Field }) {
+export function WarpSurface({ W, field }: { W: W | null; field: Field }) {
   const [ref, size] = useSize<HTMLDivElement>()
   const canvas = useRef<HTMLCanvasElement>(null)
   const dirty = useRef(true)
@@ -232,13 +232,13 @@ function WarpSurface({ W, field }: { W: W | null; field: Field }) {
       <div className="stage-tl">
         <span>{field === 'york' ? 'York time θ: how fast space expands' : 'Eulerian energy density ρ'}</span>
         <span className="muted">
-          peak |{field === 'york' ? 'θ' : 'ρ'}| = {sci(peak, 3)} {field === 'york' ? 'c/R' : 'c⁴/(G R²)'} · drag to turn
+          peak |{field === 'york' ? 'θ' : 'ρ'}| = {sci(peak, 3)} {field === 'york' ? 'c/R' : 'c⁴/(G R²)'}; drag to turn
         </span>
       </div>
       {field === 'york' && (
         <div className="stage-cap">
           <span>
-            <b style={{ color: INK.fast }}>■</b> contracting ahead · <b style={{ color: INK.slow }}>■</b> expanding behind
+            <b style={{ color: INK.fast }}>■</b> contracting ahead, <b style={{ color: INK.slow }}>■</b> expanding behind
           </span>
         </div>
       )}
@@ -247,7 +247,7 @@ function WarpSurface({ W, field }: { W: W | null; field: Field }) {
 }
 
 /** Top-down slice through the bubble: the field as a heat map with the wall and horizon marked. */
-function WarpSlice({ W, field }: { W: W | null; field: Field }) {
+export function WarpSlice({ W, field }: { W: W | null; field: Field }) {
   const [ref, size] = useSize<HTMLDivElement>()
   const canvas = useRef<HTMLCanvasElement>(null)
   const st = useLatest({ W, size, field })
@@ -331,7 +331,7 @@ function WarpSlice({ W, field }: { W: W | null; field: Field }) {
       <canvas ref={canvas} />
       <div className="stage-tl">
         <span>Slice through the line of flight</span>
-        <span className="muted">dashed: r = R{W?.horizon ? ' · circles: horizon, where the bubble outruns light' : ''}</span>
+        <span className="muted">dashed: r = R{W?.horizon ? '; circles: the horizon, where the bubble outruns light' : ''}</span>
       </div>
     </div>
   )

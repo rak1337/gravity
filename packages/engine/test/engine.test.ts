@@ -43,3 +43,15 @@ test('every scenario is finite and labelled', () => {
     assert.ok(['exact', '1PN', 'numerical'].includes(s.kind), s.id)
   }
 })
+
+test('light aimed inside the photon ring falls through to the inner horizon', () => {
+  const t0 = performance.now()
+  const rays: [number, number, number][] = Array.from({ length: 24 }, (_, i) => [30, -12 + i, 180])
+  const r = engine.request('kerr.rays', { spin: 0.7, rays, n: 300 })
+  const ms = performance.now() - t0
+  assert.equal(r.kind, 'numerical')
+  assert.ok(r.rays.some((x) => x.fate === 'escaped') && r.rays.some((x) => x.fate === 'inner_horizon'))
+  assert.ok(r.max_constraint_error < 1e-6, String(r.max_constraint_error))
+  assert.ok(ms < 1500, `${ms.toFixed(0)} ms`)
+  console.log(`24 rays in ${ms.toFixed(0)} ms`)
+})

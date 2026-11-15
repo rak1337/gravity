@@ -1,18 +1,15 @@
 import { useRef } from 'react'
-import { fit, reducedMotion, useEngine, useFrame, useLatest, usePersist, useSize } from '../../lib/hooks.ts'
-import { duration, fix, length, signed } from '../../lib/format.ts'
+import { fit, reducedMotion, useFrame, useLatest, useSize } from '../../lib/hooks.ts'
 import { INK } from '../../lib/color.ts'
-import { Problem, Tag, Toggle } from '../../lib/ui.tsx'
 
 // The GPS constellation drawn to scale around a sunlit Earth, in time-lapse. Geometry and the
-// sidereal spin are drawing only; every clock figure in the HUD is the engine's `earth.orbit`
-// rate multiplied by the simulated time.
+// sidereal spin are drawing only. The world around it turns the engine's `earth.orbit` rates into
+// clock readings, multiplied by the simulated time this view reports.
 
 const R_E = 6_378_137 // m, WGS84 equatorial; one world unit
 const OMEGA_E = 7.292115e-5 // rad/s, Earth's sidereal spin
-const C = 299_792_458
-const GPS_ALT = 20_200e3
-const ISS_ALT = 408e3
+export const GPS_ALT = 20_200e3
+export const ISS_ALT = 408e3
 const GPS_INC = (55 * Math.PI) / 180
 const ISS_INC = (51.6 * Math.PI) / 180
 const RX_LAT = (40 * Math.PI) / 180
@@ -20,10 +17,10 @@ const MASK = Math.sin((10 * Math.PI) / 180) // receivers ignore satellites below
 const FOV = (36 * Math.PI) / 180
 const SUN = norm([0.86, -0.42, 0.29])
 
-const LAPSES = [
-  ['10 min/s', 600],
-  ['1 h/s', 3600],
-  ['6 h/s', 21600],
+export const LAPSES = [
+  ['600', '10 min/s'],
+  ['3600', '1 h/s'],
+  ['21600', '6 h/s'],
 ] as const
 
 type V = [number, number, number]
@@ -212,25 +209,37 @@ function graticule(g: CanvasRenderingContext2D, c: Cam, th: number) {
   g.lineWidth = 1
 }
 
-export function Constellation() {
+export interface ConstellationProps {
+  lapse: number
+  running: boolean
+  signals: boolean
+  iss: boolean
+  /** Changing this sets the simulated clocks back to zero. */
+  sync: number
+  /** Orbital periods of GPS and the ISS in seconds, from the engine. */
+  periods: readonly [number, number] | null
+  /** Called every frame with the simulated seconds since the clocks were synced. */
+  onTick?: (s: number) => void
+}
+
+/** The constellation alone, filling its parent. Drag to turn it. */
+export function ConstellationView({ lapse, running, signals, iss, sync, periods, onTick }: ConstellationProps) {
   const [ref, size] = useSize<HTMLDivElement>()
   const canvas = useRef<HTMLCanvasElement>(null)
   const off = useRef<HTMLCanvasElement | null>(null)
-  const hud = useRef<HTMLDivElement>(null)
   const still = reducedMotion()
-  const [lapse, setLapse] = usePersist('earth.lapse', 3600)
-  const [running, setRunning] = usePersist('earth.running', !still)
-  const [signals, setSignals] = usePersist('earth.signals', true)
-  const [iss, setIss] = usePersist('earth.iss', true)
-  const gps = useEngine('earth.orbit', { altitude_m: GPS_ALT })
-  const st = useEngine('earth.orbit', { altitude_m: ISS_ALT })
   const sim = useRef({ s: still ? 86400 : 0, az: 0.55, el: 0.32, dragged: 0 })
+  const synced = useRef(sync)
+  if (synced.current !== sync) {
+    synced.current = sync
+    sim.current.s = 0
+  }
   const drag = useRef<[number, number] | null>(null)
-  const live = useLatest({ size, lapse, running, signals, iss, G: gps.data, I: st.data })
+  const live = useLatest({ size, lapse, running, signals, iss, periods, onTick })
 
   useFrame((t, dt) => {
     const cv = canvas.current
-    const { size, lapse, running, signals, iss, G, I } = live.current
+    const { size, lapse, running, signals, iss, periods, onTick } = live.current
     if (!cv || !size.w) return
     const S = sim.current
     if (running && !still) S.s += dt * lapse
@@ -239,8 +248,8 @@ export function Constellation() {
     const H = size.h
     const g = fit(cv, W, H)
     const dpr = Math.min(window.devicePixelRatio || 1, 2)
-    g.fillStyle = '#020306'
-    g.fillRect(0, 0, W, H)
+    // Drawn straight over the shell's sky, so the stars show through.
+    g.clearRect(0, 0, W, H)
     const aGps = 1 + GPS_ALT / R_E
     const D = aGps * 3.55
     const c = camera(S.az, S.el, D, W, H)
@@ -258,8 +267,8 @@ export function Constellation() {
 
     const th = OMEGA_E * S.s
     const ez = project(c, [0, 0, 0])[2]
-    const Pg = G?.period_s ?? 43_082
-    const Pi = I?.period_s ?? 5_550
+    const Pg = periods?.[0] ?? 43_082
+    const Pi = periods?.[1] ?? 5_550
     const far: (() => void)[] = []
     const near: (() => void)[] = []
     const later = (z: number, f: () => void) => (z > ez ? far : near).push(f)
@@ -307,7 +316,7 @@ export function Constellation() {
         for (let k = 1; k <= 8; k++) {
           const a0 = project(c, onOrbit(aGps, q.raan, GPS_INC, q.u0 + (2 * Math.PI * S.s) / Pg - k * 0.045))
           const a1 = project(c, onOrbit(aGps, q.raan, GPS_INC, q.u0 + (2 * Math.PI * S.s) / Pg - (k - 1) * 0.045))
-          g.strokeStyle = `rgba(106,168,255,${(occ ? 0.15 : 0.55) * (1 - k / 9)})`
+          g.strokeStyle = `rgba(112,210,232,${(occ ? 0.15 : 0.55) * (1 - k / 9)})`
           g.lineWidth = 1.6
           g.beginPath()
           g.moveTo(a0[0], a0[1])
@@ -317,13 +326,13 @@ export function Constellation() {
         g.lineWidth = 1
         const s = Math.max(0.6, Math.min(1.5, D / z))
         const glow = g.createRadialGradient(x, y, 0, x, y, 11 * s)
-        glow.addColorStop(0, occ ? 'rgba(106,168,255,0.18)' : 'rgba(106,168,255,0.75)')
-        glow.addColorStop(1, 'rgba(106,168,255,0)')
+        glow.addColorStop(0, occ ? 'rgba(112,210,232,0.18)' : 'rgba(112,210,232,0.75)')
+        glow.addColorStop(1, 'rgba(112,210,232,0)')
         g.fillStyle = glow
         g.beginPath()
         g.arc(x, y, 11 * s, 0, Math.PI * 2)
         g.fill()
-        g.fillStyle = occ ? '#6aa8ff55' : '#eef4ff'
+        g.fillStyle = occ ? '#70d2e855' : '#eef4ff'
         g.beginPath()
         g.arc(x, y, 2.2 * s, 0, Math.PI * 2)
         g.fill()
@@ -337,8 +346,8 @@ export function Constellation() {
       if (!occ)
         later(z, () => {
           const glow = g.createRadialGradient(x, y, 0, x, y, 10)
-          glow.addColorStop(0, 'rgba(255,122,89,0.8)')
-          glow.addColorStop(1, 'rgba(255,122,89,0)')
+          glow.addColorStop(0, 'rgba(255,92,58,0.8)')
+          glow.addColorStop(1, 'rgba(255,92,58,0)')
           g.fillStyle = glow
           g.beginPath()
           g.arc(x, y, 10, 0, Math.PI * 2)
@@ -382,7 +391,7 @@ export function Constellation() {
         })
       }
       const pulse = still ? 0.5 : (t * 0.8) % 1
-      g.strokeStyle = `rgba(242,182,90,${0.7 * (1 - pulse)})`
+      g.strokeStyle = `rgba(255,176,32,${0.7 * (1 - pulse)})`
       g.beginPath()
       g.arc(x, y, 4 + 14 * pulse, 0, Math.PI * 2)
       g.stroke()
@@ -392,77 +401,31 @@ export function Constellation() {
       g.fill()
     }
 
-    // HUD: engine rates times simulated time
-    const h = hud.current
-    if (h) {
-      const lines = [`simulated ${duration(S.s)}`]
-      if (G) {
-        const lead = -G.offset * S.s
-        lines.push(`GPS clocks ${signed(-G.offset * 86400 * 1e6, 4)} µs/day   ${signed(lead * 1e6, 2).padStart(9)} µs`)
-        lines.push(`uncorrected, each range drifts ${length(Math.abs(lead) * C)}`)
-      }
-      if (I && iss) lines.push(`ISS clock  ${signed(-I.offset * 86400 * 1e6, 4)} µs/day   ${signed(-I.offset * S.s * 1e6, 2).padStart(9)} µs`)
-      const txt = lines.join('\n')
-      if (h.textContent !== txt) h.textContent = txt
-    }
+    onTick?.(S.s)
   })
 
   return (
-    <section className="observatory" aria-label="The GPS constellation in time-lapse">
-      <div className="obs-bar">
-        <div className="scene-tabs" role="group" aria-label="Time-lapse">
-          {LAPSES.map(([label, v]) => (
-            <button key={label} type="button" className="scene-tab" aria-pressed={lapse === v} onClick={() => setLapse(v)}>
-              {label}
-            </button>
-          ))}
-        </div>
-        <div className="row">
-          <button type="button" className="btn" onClick={() => (sim.current.s = 0)}>
-            Sync clocks
-          </button>
-          <button type="button" className="btn primary" onClick={() => setRunning((v) => !v)} disabled={still}>
-            {running && !still ? 'Pause' : 'Play'}
-          </button>
-        </div>
-      </div>
-      <div
-        className="stage obs-stage"
-        ref={ref}
-        style={{ height: 'min(72vh, 640px)' }}
-        role="img"
-        aria-label="Twenty-four GPS satellites in six orbital planes around a turning Earth, drawn to scale, with light signals to a receiver on the ground"
-        onPointerDown={(e) => {
-          drag.current = [e.clientX, e.clientY]
-          ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
-        }}
-        onPointerMove={(e) => {
-          if (!drag.current) return
-          const S = sim.current
-          S.az -= (e.clientX - drag.current[0]) * 0.006
-          S.el = Math.max(-1.35, Math.min(1.35, S.el + (e.clientY - drag.current[1]) * 0.006))
-          S.dragged = performance.now()
-          drag.current = [e.clientX, e.clientY]
-        }}
-        onPointerUp={() => (drag.current = null)}
-        onPointerCancel={() => (drag.current = null)}
-      >
-        <canvas ref={canvas} />
-        <div className="stage-tl">
-          <span>GPS · 24 satellites, 6 planes at 55°, 20,200 km up · to scale</span>
-          <span className="muted">drag to turn · gold: a receiver at 40° N</span>
-        </div>
-        <div className="hud" ref={hud} aria-live="off" style={{ top: 'auto', bottom: 10, textShadow: '0 0 6px #000, 0 0 2px #000' }} />
-        <Problem error={gps.error ?? st.error} />
-      </div>
-      <div className="flight-toggles">
-        <Toggle label="Signals" on={signals} onChange={setSignals} />
-        <Toggle label="ISS" on={iss} onChange={setIss} />
-        <span className="small muted">
-          Clock rates against a ground clock {gps.data && <Tag kind={gps.data.kind} />} {gps.data ? gps.data.model.split(';')[0] : ''}
-          {gps.data ? ` · GPS period ${fix(gps.data.period_s / 3600, 2)} h` : ''}
-        </span>
-      </div>
-    </section>
+    <div
+      className="gx-earth"
+      ref={ref}
+      role="img"
+      aria-label="Twenty-four GPS satellites in six orbital planes around a turning Earth, drawn to scale, with light signals to a receiver on the ground"
+      onPointerDown={(e) => {
+        drag.current = [e.clientX, e.clientY]
+        ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+      }}
+      onPointerMove={(e) => {
+        if (!drag.current) return
+        const S = sim.current
+        S.az -= (e.clientX - drag.current[0]) * 0.006
+        S.el = Math.max(-1.35, Math.min(1.35, S.el + (e.clientY - drag.current[1]) * 0.006))
+        S.dragged = performance.now()
+        drag.current = [e.clientX, e.clientY]
+      }}
+      onPointerUp={() => (drag.current = null)}
+      onPointerCancel={() => (drag.current = null)}
+    >
+      <canvas ref={canvas} />
+    </div>
   )
 }

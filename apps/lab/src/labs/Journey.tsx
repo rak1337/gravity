@@ -204,7 +204,7 @@ function Minkowski({ r, p }: { r: Rocket | null; p: number }) {
     g.fill()
     // grid
     const step = niceStep(T, 8)
-    g.font = '11px "JetBrains Mono Variable", monospace'
+    g.font = '11px "Literata Variable", Georgia, serif'
     g.fillStyle = INK.muted
     g.textAlign = 'right'
     g.textBaseline = 'middle'
@@ -308,8 +308,8 @@ function Minkowski({ r, p }: { r: Rocket | null; p: number }) {
       g.fill()
     }
     const glow = g.createRadialGradient(ex, ey, 0, ex, ey, 16)
-    glow.addColorStop(0, '#f2b65aaa')
-    glow.addColorStop(1, '#f2b65a00')
+    glow.addColorStop(0, '#ffb020aa')
+    glow.addColorStop(1, '#ffb02000')
     g.fillStyle = glow
     g.beginPath()
     g.arc(ex, ey, 16, 0, Math.PI * 2)
@@ -321,7 +321,7 @@ function Minkowski({ r, p }: { r: Rocket | null; p: number }) {
     g.fillStyle = INK.ink
     g.textAlign = 'left'
     g.textBaseline = 'bottom'
-    g.font = '12px "Instrument Sans Variable", sans-serif'
+    g.font = 'italic 12px \"Literata Variable\", Georgia, serif'
     g.fillText('Earth', px(0) + 8, py(0) - 6)
   }, [r, p, size])
   return (

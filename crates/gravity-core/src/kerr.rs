@@ -375,6 +375,150 @@ pub fn infall(s: Spin, r_start: f64, n: usize) -> Res<Vec<FallPoint>> {
     Ok(out)
 }
 
+/// Specific energy E, angular momentum L and angular velocity Ω of a prograde equatorial
+/// circular geodesic (Bardeen, Press & Teukolsky 1972). None inside the photon orbit.
+pub fn circular_orbit(s: Spin, r: f64) -> Option<(f64, f64, f64)> {
+    let a = s.a;
+    let sq = r.sqrt();
+    let sm1 = (r - 1.0) / (1.0 + sq);
+    let f = sm1 * sm1 * (sq + 2.0) - 2.0 * s.eps;
+    if !(f > 0.0) {
+        return None;
+    }
+    let den = r.powf(0.75) * f.sqrt();
+    let e = (r * sq - 2.0 * sq + a) / den;
+    let l = (r * r - 2.0 * a * sq + a * a) / den;
+    Some((e, l, 1.0 / (r * sq + a)))
+}
+
+/// A Novikov–Thorne thin disk: flux radiated from each face, per unit area in the gas frame,
+/// in units of Ṁ/M² (G = c = 1), from the inner edge at the prograde ISCO.
+pub struct Disk {
+    pub r_in: f64,
+    /// 1 - E(ISCO): the fraction of rest mass radiated to infinity.
+    pub efficiency: f64,
+    pub r: Vec<f64>,
+    pub flux: Vec<f64>,
+    pub r_peak: f64,
+    pub flux_peak: f64,
+    /// Radius inside which half the light reaching infinity is emitted.
+    pub r_half: f64,
+}
+
+/// Page & Thorne (1974): F(r) = -Ṁ/(4π√-g) · Ω'/(E - ΩL)² · ∫_{r_in}^{r} (E - ΩL) L' dr,
+/// with √-g = r in the equatorial plane. The integral runs in ln r with Gauss–Legendre panels
+/// and L' is taken by central differences, which is smooth everywhere outside the ISCO.
+pub fn disk(s: Spin, r_out: f64, n: usize) -> Res<Disk> {
+    if s.a < 0.0 {
+        return Err(Error::domain(
+            "The disk model assumes gas orbiting with the spin (a ≥ 0)",
+        ));
+    }
+    let r_in = isco(s, true);
+    if !(r_out > r_in * 1.01) {
+        return Err(Error::domain("`r_out` must lie outside the ISCO"));
+    }
+    let orbit = |r: f64| circular_orbit(s, r).unwrap_or((f64::NAN, f64::NAN, f64::NAN));
+    let l_of = |r: f64| orbit(r).1;
+    let dl = |r: f64| {
+        let h = 1e-5 * r;
+        (l_of(r + h) - l_of(r - h)) / (2.0 * h)
+    };
+    // integrand in u = ln r
+    let inner = |u: f64| {
+        let r = u.exp();
+        let (e, l, w) = orbit(r);
+        (e - w * l) * dl(r) * r
+    };
+    let flux_at = |r: f64, integral: f64| {
+        let (e, l, w) = orbit(r);
+        let dw = -1.5 * r.sqrt() / (r * r.sqrt() + s.a).powi(2);
+        -dw / (e - w * l).powi(2) * integral / (4.0 * std::f64::consts::PI * r)
+    };
+    let e_in = orbit(r_in).0;
+    let efficiency = 1.0 - e_in;
+
+    // Fine grid out to far beyond r_out for the luminosity, then sample the asked range.
+    let far = (r_out * 50.0).max(1e5);
+    let m = 4000;
+    let us: Vec<f64> = linspace_ln(r_in, far, m);
+    let mut cum = vec![0.0; m];
+    let mut lum = vec![0.0; m];
+    for i in 1..m {
+        cum[i] = cum[i - 1] + gauss16(inner, us[i - 1], us[i]);
+    }
+    // dL∞/dr = 4π r F E (both faces, energy at infinity); integrate with the trapezoid rule in u.
+    let dlum = |i: usize| {
+        let r = us[i].exp();
+        4.0 * std::f64::consts::PI * r * flux_at(r, cum[i]) * orbit(r).0 * r
+    };
+    let mut prev = 0.0;
+    for i in 1..m {
+        let cur = dlum(i);
+        lum[i] = lum[i - 1] + 0.5 * (prev + cur) * (us[i] - us[i - 1]);
+        prev = cur;
+    }
+    let total = efficiency; // the tail beyond `far` is a few parts in 10⁵
+    let half = lum.iter().position(|&x| x >= 0.5 * total).unwrap_or(m - 1);
+    let r_half = us[half].exp();
+
+    let (mut r_peak, mut flux_peak) = (r_in, 0.0);
+    for i in 1..m {
+        let r = us[i].exp();
+        let f = flux_at(r, cum[i]);
+        if f > flux_peak {
+            flux_peak = f;
+            r_peak = r;
+        }
+    }
+    let mut r = Vec::with_capacity(n);
+    let mut flux = Vec::with_capacity(n);
+    for x in linspace_ln(r_in, r_out, n.max(2)) {
+        let rr = x.exp();
+        // cumulative integral by interpolation on the fine grid, then corrected by one panel
+        let k = us.partition_point(|&u| u <= x).clamp(1, m - 1) - 1;
+        let integral = cum[k] + gauss16(inner, us[k], x);
+        r.push(rr);
+        flux.push(if rr <= r_in {
+            0.0
+        } else {
+            flux_at(rr, integral)
+        });
+    }
+    Ok(Disk {
+        r_in,
+        efficiency,
+        r,
+        flux,
+        r_peak,
+        flux_peak,
+        r_half,
+    })
+}
+
+/// `n` points evenly spaced in ln r, returned as ln r.
+fn linspace_ln(a: f64, b: f64, n: usize) -> Vec<f64> {
+    let (la, lb) = (a.ln(), b.ln());
+    (0..n)
+        .map(|i| la + (lb - la) * i as f64 / (n - 1) as f64)
+        .collect()
+}
+
+/// Total luminosity at infinity per unit Ṁ, integrated directly; must equal the efficiency.
+#[cfg(test)]
+fn disk_luminosity(s: Spin) -> f64 {
+    let d = disk(s, 1e7, 60_000).unwrap();
+    let mut sum = 0.0;
+    for i in 1..d.r.len() {
+        let f = |k: usize| {
+            let r = d.r[k];
+            4.0 * std::f64::consts::PI * r * d.flux[k] * circular_orbit(s, r).unwrap().0 * r
+        };
+        sum += 0.5 * (f(i - 1) + f(i)) * (d.r[i].ln() - d.r[i - 1].ln());
+    }
+    sum
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -484,5 +628,35 @@ mod tests {
             pts.windows(2)
                 .all(|w| w[1].tau > w[0].tau && w[1].t > w[0].t)
         );
+    }
+    #[test]
+    fn novikov_thorne_efficiency_and_energy_balance() {
+        // η = 1 - √(8/9) for Schwarzschild; ≈ 0.321 at Thorne's limit a = 0.998.
+        let d0 = disk(Spin::new(0.0).unwrap(), 100.0, 50).unwrap();
+        assert!((d0.efficiency - (1.0 - (8.0f64 / 9.0).sqrt())).abs() < 1e-12);
+        let d1 = disk(Spin::new(0.998).unwrap(), 100.0, 50).unwrap();
+        assert!((d1.efficiency - 0.3209).abs() < 5e-4, "{}", d1.efficiency);
+        // The light the disk sends to infinity adds up to η Ṁ.
+        for a in [0.0, 0.5, 0.9] {
+            let s = Spin::new(a).unwrap();
+            let l = disk_luminosity(s);
+            let e = disk(s, 100.0, 10).unwrap().efficiency;
+            assert!((l / e - 1.0).abs() < 2e-3, "a = {a}: {l} vs {e}");
+        }
+        // Schwarzschild peak flux sits near r ≈ 9.55 M; flux vanishes at the ISCO.
+        assert!((d0.r_peak - 9.55).abs() < 0.1, "{}", d0.r_peak);
+        assert_eq!(d0.flux[0], 0.0);
+        assert!(d1.r_peak < d0.r_peak && d1.flux_peak > 10.0 * d0.flux_peak);
+        // Schwarzschild has a closed form (Page & Thorne 1974):
+        // F = 3/(8π) · [√r − √6 + (√3/2) ln((√r+√3)(√6−√3) / ((√r−√3)(√6+√3)))] / ((r − 3) r^{5/2}).
+        let d = disk(Spin::new(0.0).unwrap(), 1e4, 40).unwrap();
+        let (r3, r6) = (3f64.sqrt(), 6f64.sqrt());
+        for (r, f) in d.r.iter().zip(&d.flux).skip(1) {
+            let x = r.sqrt();
+            let exact = 3.0 / (8.0 * std::f64::consts::PI)
+                * (x - r6 + 0.5 * r3 * ((x + r3) * (r6 - r3) / ((x - r3) * (r6 + r3))).ln())
+                / ((r - 3.0) * r.powf(2.5));
+            assert!((f / exact - 1.0).abs() < 1e-6, "r = {r}: {f} vs {exact}");
+        }
     }
 }

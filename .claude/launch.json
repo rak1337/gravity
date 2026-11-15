@@ -4,8 +4,24 @@
     {
       "name": "lab",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev"],
+      "runtimeArgs": [
+        "run",
+        "dev"
+      ],
       "port": 5190
+    },
+    {
+      "name": "dimensions",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "/Users/5thdimension/Projects/math-muncher",
+        "run",
+        "dev",
+        "-w",
+        "@omd/dimensions"
+      ],
+      "port": 5180
     }
   ]
 }
