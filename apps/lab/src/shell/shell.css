@@ -78,10 +78,19 @@
   padding: 16px var(--gut) 0;
 }
 .gx-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  justify-self: start;
   font: italic 500 21px/1 var(--book);
   color: var(--star);
   text-decoration: none;
   transition: transform 160ms var(--ease);
+}
+.gx-mark {
+  width: 1.15em;
+  height: 1.15em;
+  flex: none;
 }
 .gx-modes {
   display: flex;

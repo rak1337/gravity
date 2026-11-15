@@ -204,6 +204,7 @@ export function App() {
       <Sky live={!world} />
       <header className="gx-bar">
         <a className="gx-brand" href="#/" onClick={home} aria-label="Gravity: all labs" title="All labs  Esc">
+          <img className="gx-mark" src={`${import.meta.env.BASE_URL}mark.svg`} alt="" width={24} height={24} />
           gravity
         </a>
         <div className="gx-modes" ref={setModes} />

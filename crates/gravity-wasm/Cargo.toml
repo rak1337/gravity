@@ -3,6 +3,7 @@ name = "gravity-wasm"
 description = "C-ABI JSON bridge for gravity-core, built for wasm32-unknown-unknown."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [lib]
