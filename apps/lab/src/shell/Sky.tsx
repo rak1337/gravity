@@ -1,9 +1,10 @@
-// The sky behind the whole shell: three depths of stars, a faint band of the galaxy and a few distant
-// galaxies. Each depth is painted once into its own offscreen canvas; a frame only moves those three
-// images by different amounts as the pointer drifts, so near stars slide more than far ones. It draws
-// only while the view is still easing toward the pointer, and is idle otherwise.
+// The sky behind the whole shell. Where WebGL is available it is the film's own sky (stars, slow
+// nebula, distant galaxies) drifting gently forward on the landing, at about thirty frames a second,
+// and held still inside a lab so the lab's own drawing keeps the GPU. Without WebGL it falls back to
+// three painted depths of stars that slide with the pointer.
 // Decoration only: nothing here is a result, so it draws no number and never asks the engine.
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { REST, Voyage, type Scene } from '../film/voyage.ts'
 
 type Layer = { img: HTMLCanvasElement; depth: number }
 
@@ -109,7 +110,7 @@ function paint(w: number, h: number, dpr: number, depth: number, seed: number): 
   return c
 }
 
-export function Sky() {
+function PaintedSky() {
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const c = ref.current!
@@ -183,4 +184,88 @@ export function Sky() {
     }
   }, [])
   return <canvas ref={ref} className="gx-sky" aria-hidden />
+}
+
+const AMBIENT: Scene = { ...REST, speed: 0.04, neb: 0.8, hue: 0.12, gal: 0.25, exposure: 0.62, roll: 0 }
+
+/** The shell's sky: live on the landing, still inside a lab. */
+export function Sky({ live }: { live: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  const [painted, setPainted] = useState(false)
+  const liveRef = useRef(live)
+  liveRef.current = live
+  const wake = useRef<() => void>(() => {})
+
+  useEffect(() => {
+    const c = ref.current
+    if (!c) return
+    let v: Voyage
+    try {
+      v = new Voyage(c, true)
+    } catch {
+      setPainted(true)
+      return
+    }
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+    const aim = { x: 0, y: 0 }
+    const at = { x: 0, y: 0 }
+    let raf = 0
+    let last = performance.now()
+    let t = 40
+    let acc = 0
+    const frame = (now: number) => {
+      raf = 0
+      const dt = Math.min(0.1, (now - last) / 1000)
+      last = now
+      acc += dt
+      const moving = liveRef.current && !still && !document.hidden
+      const settling = Math.abs(aim.x - at.x) + Math.abs(aim.y - at.y) > 0.0005
+      // Thirty frames a second is plenty for a drift this slow.
+      if (acc >= 1 / 31 || !moving) {
+        const step = moving ? acc : 0
+        acc = 0
+        t += step
+        at.x += (aim.x - at.x) * Math.min(1, dt * 2)
+        at.y += (aim.y - at.y) * Math.min(1, dt * 2)
+        v.draw(AMBIENT, t, step, [at.x * 0.04, at.y * 0.03])
+      }
+      if ((moving || settling) && !document.hidden) raf = requestAnimationFrame(frame)
+    }
+    const kick = () => {
+      if (!raf) {
+        last = performance.now()
+        raf = requestAnimationFrame(frame)
+      }
+    }
+    wake.current = kick
+    const move = (e: PointerEvent) => {
+      if (still || e.pointerType === 'touch') return
+      aim.x = (e.clientX / innerWidth) * 2 - 1
+      aim.y = (e.clientY / innerHeight) * 2 - 1
+      kick()
+    }
+    let timer = 0
+    const resize = () => {
+      clearTimeout(timer)
+      timer = window.setTimeout(kick, 120)
+    }
+    const vis = () => !document.hidden && kick()
+    kick()
+    addEventListener('pointermove', move, { passive: true })
+    addEventListener('resize', resize)
+    document.addEventListener('visibilitychange', vis)
+    return () => {
+      cancelAnimationFrame(raf)
+      clearTimeout(timer)
+      removeEventListener('pointermove', move)
+      removeEventListener('resize', resize)
+      document.removeEventListener('visibilitychange', vis)
+      wake.current = () => {}
+      v.dispose()
+    }
+  }, [])
+
+  useEffect(() => wake.current(), [live])
+
+  return painted ? <PaintedSky /> : <canvas ref={ref} className="gx-sky" aria-hidden />
 }

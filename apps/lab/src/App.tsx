@@ -11,6 +11,7 @@ import { Index, markSeen } from './shell/Index.tsx'
 import { GuideSlot, InsetSlot, ModeSlot, ReadoutSlot, ToolSlot } from './shell/kit.tsx'
 import { WorldNotes } from './shell/context.tsx'
 import { WORLDS, byId, type World } from './shell/worlds.ts'
+import type { Score } from './film/score.ts'
 
 type Route = string // a world id, or 'home'
 
@@ -23,8 +24,11 @@ const fetchWorld = (w: World) =>
   })
 const views = Object.fromEntries(WORLDS.map((w) => [w.id, lazy(() => fetchWorld(w))])) as Record<string, LazyExoticComponent<ComponentType>>
 
+const Film = lazy(() => import('./film/Film.tsx'))
+
 const fromHash = (): Route => {
   const id = location.hash.replace(/^#\/?/, '').split('?')[0] ?? ''
+  if (id === 'film' || id === 'spacetime') return 'film'
   return byId(id) ? id : 'home'
 }
 
@@ -88,7 +92,9 @@ export function App() {
   const [inset, setInset] = useState<HTMLElement | null>(null)
   const [guideEl, setGuideEl] = useState<HTMLElement | null>(null)
   const [guide, setGuide] = useState(guideWasOpen)
-  const world = route === 'home' ? null : byId(route)!
+  const [sound, setSound] = useState(false)
+  const music = useRef<Score | null>(null)
+  const world = route === 'home' || route === 'film' ? null : byId(route)!
   const routeRef = useRef(route)
   routeRef.current = route
 
@@ -103,13 +109,36 @@ export function App() {
   }, [])
 
   useEffect(() => {
-    document.title = world ? `Gravity: ${world.name}` : 'Gravity'
+    document.title = world ? `Gravity: ${world.name}` : routeRef.current === 'film' ? 'Gravity: Spacetime' : 'Gravity'
     if (world) markSeen(world.id)
-    if (world) return
+    if (world || routeRef.current === 'film') return
     // Fetch every world once the map has settled, so the first crossing does not wait.
     const id = setTimeout(() => WORLDS.forEach((w) => void fetchWorld(w)), 1500)
     return () => clearTimeout(id)
-  }, [world])
+  }, [world, route])
+
+  // The film's score in its ambient mood, behind the labs, only when asked for. The film plays its own.
+  const filming = route === 'film'
+  useEffect(() => {
+    if (!sound || filming) return
+    let gone = false
+    void import('./film/score.ts').then(({ Score }) => {
+      if (gone) return
+      try {
+        const s = new Score()
+        s.setVolume(0.45)
+        void s.start('ambient')
+        music.current = s
+      } catch {
+        setSound(false)
+      }
+    })
+    return () => {
+      gone = true
+      music.current?.close()
+      music.current = null
+    }
+  }, [sound, filming])
 
   useEffect(() => {
     try {
@@ -163,15 +192,25 @@ export function App() {
   const open = guided && guide
   const loading = <div className="gx-loading" aria-label="Loading" />
 
+  if (route === 'film')
+    return (
+      <Suspense fallback={<div className="film" />}>
+        <Film onLeave={() => go('home', innerWidth / 2, innerHeight / 2)} />
+      </Suspense>
+    )
+
   return (
     <div className="gx" data-view={!world ? 'index' : world.legacy ? 'legacy' : 'deck'}>
-      <Sky />
+      <Sky live={!world} />
       <header className="gx-bar">
         <a className="gx-brand" href="#/" onClick={home} aria-label="Gravity: all labs" title="All labs  Esc">
           gravity
         </a>
         <div className="gx-modes" ref={setModes} />
         <div className="gx-end">
+          <button type="button" className="gx-key-btn gx-sound" aria-pressed={sound} onClick={() => setSound((v) => !v)} title={sound ? 'Stop the music' : 'Play quiet music'}>
+            {sound ? 'Music on' : 'Music off'}
+          </button>
           {guided && (
             <button type="button" className="gx-key-btn" aria-expanded={guide} onClick={() => setGuide((g) => !g)} title="Explain this  ?">
               {guide ? 'Hide the explanation' : 'How this works'}

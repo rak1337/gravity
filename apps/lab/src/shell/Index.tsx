@@ -9,6 +9,7 @@ import { GLYPHS } from '../glyphs.ts'
 import { fit, reducedMotion, useFrame, useSize } from '../lib/hooks.ts'
 import { INKS } from './inks.ts'
 import { EDGES, WORLDS } from './worlds.ts'
+import { unlockAudio } from '../film/unlock.ts'
 
 const TAU = Math.PI * 2
 const SEEN = 'gravity:seen'
@@ -34,8 +35,8 @@ const seenSet = () => {
 const SPOT: Record<string, readonly [number, number]> = {
   speed: [-0.84, -0.18],
   journey: [-0.62, 0.52],
-  earth: [-0.3, -0.02],
-  atlas: [-0.02, 0.44],
+  earth: [-0.36, -0.04],
+  atlas: [-0.1, 0.62],
   gravity: [0.08, -0.6],
   hole: [0.44, -0.08],
   horizon: [0.84, -0.66],
@@ -58,30 +59,34 @@ const TINT: Record<string, Rgb> = {
   bench: INKS.mid,
 }
 
+/** The film sits at the centre of the map, a little larger than the labs around it. */
+const FILM: readonly [number, number] = [0.05, 0.02]
+
 interface Placed {
   x: number
   y: number
   r: number
 }
 
+/** Every lab's place in pixels, and the film's after them. */
 function place(w: number, h: number, top: number, foot: number): Placed[] {
   const portrait = h > w * 1.1
   const r = Math.max(22, Math.min(46, Math.min(w, h) * 0.052))
   const fh = Math.max(1, h - top - foot)
   const ax = w / 2 - r * (portrait ? 2.6 : 3.2)
   const ay = fh / 2 - r * 2.1
-  return WORLDS.map((wd) => {
-    const [x, y] = SPOT[wd.id] ?? [0, 0]
+  const at = ([x, y]: readonly [number, number], k = 1) => {
     const [u, v] = portrait ? [y, x] : [x, y]
-    return { x: w / 2 + u * ax, y: top + fh / 2 + v * ay, r }
-  })
+    return { x: w / 2 + u * ax, y: top + fh / 2 + v * ay, r: r * k }
+  }
+  return [...WORLDS.map((wd) => at(SPOT[wd.id] ?? [0, 0])), at(FILM, 1.3)]
 }
 
 export function Index({ onEnter }: { onEnter: (id: string, x: number, y: number) => void }) {
   const [ref, size] = useSize<HTMLDivElement>()
   const [headRef, head] = useSize<HTMLDivElement>()
   const canvas = useRef<HTMLCanvasElement>(null)
-  const nodesRef = useRef<(HTMLButtonElement | null)[]>([])
+  const nodesRef = useRef<(HTMLElement | null)[]>([])
   const [hover, setHover] = useState<number | null>(null)
   const seen = useMemo(seenSet, [])
   const still = useMemo(reducedMotion, [])
@@ -127,7 +132,7 @@ export function Index({ onEnter }: { onEnter: (id: string, x: number, y: number)
       lean.current[0] + (pointer.current[0] - lean.current[0]) * Math.min(1, dt * 3),
       lean.current[1] + (pointer.current[1] - lean.current[1]) * Math.min(1, dt * 3),
     ]
-    const pos = nodes.map((_, i) => live(i, t))
+    const pos = WORLDS.map((_, i) => live(i, t))
     pos.forEach(([x, y], i) => {
       const el = nodesRef.current[i]
       if (el) el.style.transform = `translate(${x}px, ${y}px)`
@@ -277,6 +282,16 @@ export function Index({ onEnter }: { onEnter: (id: string, x: number, y: number)
       g.restore()
       moon(true)
     })
+
+    const fi = nodes.length - 1
+    const fn = nodes[fi]
+    if (fn) {
+      const [fx, fy] = live(fi, t)
+      const fe = nodesRef.current[fi]
+      if (fe) fe.style.transform = `translate(${fx}px, ${fy}px)`
+      const appear = Math.max(0, Math.min(1, (age - 0.2) / 1.1))
+      if (appear > 0) spacetime(g, fx, fy, fn.r * (0.6 + 0.4 * (1 - (1 - appear) ** 3)) * (hover === fi ? 1.08 : 1), still ? 1.3 : t, appear, hover === fi)
+    }
   }, size.w > 0)
 
   const enter = (i: number) => {
@@ -322,10 +337,108 @@ export function Index({ onEnter }: { onEnter: (id: string, x: number, y: number)
             <span className="gx-node-blurb">{w.blurb}</span>
           </button>
         ))}
+        <a
+          href="#/spacetime"
+          ref={(el) => {
+            nodesRef.current[WORLDS.length] = el
+          }}
+          className="gx-node gx-node-film"
+          aria-label="Spacetime: six minutes through space, time, gravity and time dilation, with sound"
+          onClick={(e) => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
+            // Inside the click, so the browser lets the sound start and the screen fill.
+            unlockAudio()
+            void document.documentElement.requestFullscreen?.().catch(() => {})
+          }}
+          style={{ '--r': `${nodes[WORLDS.length]?.r ?? 40}px`, '--i': 0 } as React.CSSProperties}
+          onPointerEnter={() => setHover(WORLDS.length)}
+          onPointerLeave={() => setHover(null)}
+          onFocus={() => setHover(WORLDS.length)}
+          onBlur={() => setHover(null)}
+        >
+          <span className="gx-node-name">Spacetime</span>
+        </a>
       </nav>
       <button type="button" className="gx-index-pick" onClick={wander}>
         {seen.size ? 'Take me somewhere new' : 'Take me somewhere'}
       </button>
     </div>
   )
+}
+
+/** The film's world: a warm star at the bottom of a gravity well, the grid of spacetime bending down
+ *  into it, and a point of light circling the well. */
+function spacetime(g: CanvasRenderingContext2D, x: number, y: number, r: number, t: number, k: number, hot: boolean) {
+  const GOLD = INKS.warm
+  g.save()
+  g.translate(x, y)
+  g.globalAlpha = k
+  const halo = g.createRadialGradient(0, 0, r * 0.5, 0, 0, r * 3.2)
+  halo.addColorStop(0, css(GOLD, hot ? 0.3 : 0.18 + Math.sin(t * 0.9) * 0.03))
+  halo.addColorStop(1, css(GOLD, 0))
+  g.fillStyle = halo
+  g.beginPath()
+  g.arc(0, 0, r * 3.2, 0, TAU)
+  g.fill()
+  const body = g.createRadialGradient(-r * 0.4, -r * 0.45, r * 0.1, 0, 0, r)
+  body.addColorStop(0, 'rgb(30, 26, 22)')
+  body.addColorStop(1, 'rgb(4, 3, 6)')
+  g.fillStyle = body
+  g.beginPath()
+  g.arc(0, 0, r, 0, TAU)
+  g.fill()
+  g.strokeStyle = css(GOLD, hot ? 0.95 : 0.6)
+  g.lineWidth = hot ? 1.8 : 1.2
+  g.stroke()
+
+  g.save()
+  g.beginPath()
+  g.arc(0, 0, r - 2, 0, TAU)
+  g.clip()
+  // The well seen from above and to one side: rings that crowd and sink toward the centre.
+  const tilt = 0.42
+  for (let i = 1; i <= 7; i++) {
+    const q = i / 7
+    const rr = r * 1.05 * q ** 1.5
+    const sink = r * 0.34 * (1 - q) ** 2
+    g.strokeStyle = css(INKS.mid, 0.14 + (1 - q) * 0.2)
+    g.lineWidth = 1
+    g.beginPath()
+    g.ellipse(0, sink, rr, rr * tilt, 0, 0, TAU)
+    g.stroke()
+  }
+  for (let j = 0; j < 12; j++) {
+    const a = (j / 12) * TAU + t * 0.05
+    g.strokeStyle = css(INKS.mid, 0.12)
+    g.beginPath()
+    for (let s = 0; s <= 10; s++) {
+      const q = 0.12 + (s / 10) * 0.95
+      const rr = r * 1.05 * q ** 1.5
+      const px = Math.cos(a) * rr
+      const py = Math.sin(a) * rr * tilt + r * 0.34 * (1 - q) ** 2
+      if (s === 0) g.moveTo(px, py)
+      else g.lineTo(px, py)
+    }
+    g.stroke()
+  }
+  // A point of light in orbit, low in the well.
+  const oa = t * 0.9
+  const orr = r * 0.52
+  const ox = Math.cos(oa) * orr
+  const oy = Math.sin(oa) * orr * tilt + r * 0.08
+  const dot = g.createRadialGradient(ox, oy, 0, ox, oy, 6)
+  dot.addColorStop(0, css(INKS.cool, 0.95))
+  dot.addColorStop(1, css(INKS.cool, 0))
+  g.fillStyle = dot
+  g.fillRect(ox - 6, oy - 6, 12, 12)
+  // The star at the bottom.
+  const core = g.createRadialGradient(0, r * 0.3, 0, 0, r * 0.3, r * 0.5)
+  core.addColorStop(0, css(GOLD, 0.85))
+  core.addColorStop(0.3, css(GOLD, 0.25))
+  core.addColorStop(1, css(GOLD, 0))
+  g.fillStyle = core
+  g.fillRect(-r, -r * 0.2, r * 2, r)
+  g.restore()
+
+  g.restore()
 }
