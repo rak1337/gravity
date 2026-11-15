@@ -3,6 +3,7 @@ name = "gravity-cli"
 description = "Command-line access to the gravity-core JSON protocol, for scripts and batch research."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [[bin]]
