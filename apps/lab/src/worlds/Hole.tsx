@@ -1,8 +1,10 @@
-// Black holes. One spinning (Kerr) hole seen five ways: its shadow, light you fire at it from above,
-// the disk that feeds it, a fall into it, and a planet whose clock runs years slow. Every number is the engine's.
+// Black holes. One spinning (Kerr) hole seen six ways: a ray-traced hole you fly round and fall into, its
+// shadow, light you fire at it from above, the disk that feeds it, a fall plotted against the clocks, and a
+// planet whose clock runs years slow. Every number is the engine's.
 
 import { useContext, useRef, useState } from 'react'
 import type { ResultOf } from '@gravity/engine'
+import Explore from '../labs/hole/Explore.tsx'
 import { HoleView, type Pose } from '../labs/hole/HoleView.tsx'
 import { RayTable, launches, throwSpeed, type Aim, type Marks, type Rays, type Tool } from '../labs/hole/RayTable.tsx'
 import { css } from '../glyphs.ts'
@@ -13,8 +15,9 @@ import { Tex } from '../lib/ui.tsx'
 import { INKS } from '../shell/inks.ts'
 import { Chip, Evidence, Guide, GuideSlot, Line, Modes, Now, Play, Problem, Segmented, Slider, Stage, Tools } from '../shell/kit.tsx'
 
-type Scene = 'shadow' | 'rays' | 'disk' | 'fall' | 'miller'
+type Scene = 'explore' | 'shadow' | 'rays' | 'disk' | 'fall' | 'miller'
 const SCENES = [
+  ['explore', 'Explore'],
   ['shadow', 'Shadow'],
   ['rays', 'Shoot light'],
   ['disk', 'Disk'],
@@ -38,7 +41,7 @@ const DEMO: Aim = { x: -20, y: 0, dir: 0, len: 0 }
 type FallFrame = { r: number; tau: number; t: number; rate: number; v: number; unit: number }
 
 export default function Hole() {
-  const [scene, setScene] = usePersist<Scene>('hole.scene', 'shadow')
+  const [scene, setScene] = usePersist<Scene>('hole.view', 'explore')
   const [spin, setSpin] = usePersist('hole.spin', 0.6)
   const [incl, setIncl] = usePersist('hole.incl', 84)
   const [mode, setMode] = usePersist<ColourMode>('hole.mode', 'light')
@@ -54,7 +57,7 @@ export default function Hole() {
   // ── engine ──
   const miller = useEngine('kerr.solve', scene === 'miller' ? { hours_per_years: yph } : null)
   const drawnSpin = scene === 'miller' ? Math.min(DRAWN_MAX, 1 - (miller.data?.one_minus_spin ?? 1e-4)) : spin
-  const disk = useEngine('kerr.disk', { spin: drawnSpin, r_out: R_OUT, n: 48, mass_solar: SGR_A })
+  const disk = useEngine('kerr.disk', scene === 'explore' ? null : { spin: drawnSpin, r_out: R_OUT, n: 48, mass_solar: SGR_A })
   const props = useEngine('kerr.properties', scene === 'shadow' || scene === 'disk' || scene === 'rays' ? { spin, n: 4 } : null)
   const shadow = useEngine('kerr.shadow', scene === 'shadow' ? { spin, inclination_deg: incl, n: 160 } : null)
   const fall = useEngine('kerr.infall', scene === 'fall' ? { spin, r_start: FROM, n: 900, mass_solar: SGR_A } : null)
@@ -350,6 +353,15 @@ export default function Hole() {
   const inset =
     scene === 'rays' && R && matches ? <ShiftPlot d={R} /> : scene === 'shadow' && S ? <ShadowPlot s={S} /> : scene === 'disk' && D ? <DiskPlot d={D} /> : scene === 'fall' && F ? <FallPlot f={F} live={live} /> : null
 
+  if (scene === 'explore')
+    return (
+      <>
+        <Modes label="What to look at" value={scene} options={SCENES} onChange={pick} />
+        <Explore />
+        <HoleGuide scene={scene} s={null} d={null} k={null} f={null} m={null} r={null} tool={tool} landed={false} />
+      </>
+    )
+
   return (
     <>
       <Modes label="What to look at" value={scene} options={SCENES} onChange={pick} />
@@ -418,6 +430,49 @@ function HoleGuide({
   tool: Tool
   landed: boolean
 }) {
+  if (scene === 'explore')
+    return (
+      <Guide title="Explore">
+        <Now title="A spinning hole, ray-traced">
+          Drag to fly round it, scroll to move closer, and press Fall in from here to drop straight in. While you fall, drag to look around.
+        </Now>
+        <p className="gx-lede">
+          Every pixel is a ray of light traced backwards from your eye through the Kerr geometry, until it lands on the disk, escapes to the stars,
+          or falls through the horizon.
+        </p>
+        <section>
+          <h3>What you are seeing</h3>
+          <p>
+            The disk is drawn once, yet you see it above the hole, below it, and again as a thin ring hugging the shadow: the far side of the disk,
+            bent over the top and under the bottom, then light that went once round the hole. Image order colours each pixel by how many times its
+            ray crossed the disk&rsquo;s plane.
+          </p>
+          <p>
+            One side is brighter and bluer because that gas is coming towards you at a good fraction of light speed. Turn Doppler off and the disk
+            becomes symmetric: that is the choice the makers of Interstellar made, to keep the picture readable.
+          </p>
+        </section>
+        <section>
+          <h3>Where the numbers come from</h3>
+          <p>
+            The panel at the top left is the engine&rsquo;s, never the picture&rsquo;s. Hovering, it gives the clock rate of an observer who turns
+            with the hole&rsquo;s dragging (a zero angular momentum observer), exact in the Kerr metric. The disk&rsquo;s temperature is the
+            Novikov–Thorne solution.
+          </p>
+          <p>
+            Falling, you drop from rest far away (E = 1, L = 0) in the equatorial plane, and the engine integrates your proper time, your speed past
+            the local observers, and your clock against a distant one, out to the inner horizon. The pace on screen is sped up; the clock is not.
+          </p>
+        </section>
+        <section>
+          <h3>Try</h3>
+          <p>
+            Skim the photon ring with the spin near its limit and look at how the shadow flattens on one side. Fall in around Sgr A*, then around a 10 M☉ hole,
+            and compare the clocks: the same fall, in units of M, scales with the mass.
+          </p>
+        </section>
+      </Guide>
+    )
   if (scene === 'rays') {
     const fell = r ? r.rays.filter((x) => x.fate === 'inner_horizon' || x.fate === 'singularity').length : 0
     return (

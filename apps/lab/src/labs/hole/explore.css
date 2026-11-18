@@ -1,0 +1,267 @@
+/* The explorer fills the whole lab: the notes column steps aside and the hole runs edge to edge
+   under the header. Glass panels float over it; colours and type come from the shell (shell.css). */
+
+.gx[data-view='deck'] .gx-portal:has(.ex) {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0;
+}
+.gx-portal:has(.ex) > .gx-rail {
+  display: none;
+}
+
+.ex {
+  --ex-glass: rgba(6, 7, 14, 0.58);
+  --ex-edge: rgba(200, 210, 255, 0.12);
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  background: #000;
+  font-family: var(--book);
+}
+.ex-view {
+  position: absolute;
+  inset: 0;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.ex-view:active {
+  cursor: grabbing;
+}
+.ex-view:focus-visible {
+  outline: none;
+}
+.ex-view canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.ex-err {
+  position: absolute;
+  inset: 45% 16px auto;
+  text-align: center;
+  color: var(--star-2);
+}
+
+.ex .ex-b {
+  font: 450 13.5px/1.2 var(--book);
+  color: var(--star-2);
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  padding: 6px 12px;
+  cursor: pointer;
+  transition:
+    background 160ms var(--ease),
+    color 160ms var(--ease);
+}
+.ex .ex-b:hover {
+  color: var(--star);
+  background: rgba(255, 255, 255, 0.07);
+}
+.ex .ex-b[aria-pressed='true'] {
+  color: #07080d;
+  background: var(--star);
+}
+.ex .ex-b:active {
+  transform: scale(0.97);
+}
+
+.ex-shots {
+  position: absolute;
+  top: 14px;
+  right: var(--gut);
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: calc(100% - 360px);
+}
+.ex .ex-shots .ex-b {
+  background: var(--ex-glass);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--ex-edge);
+}
+.ex .ex-shots .ex-b:hover {
+  background: rgba(30, 32, 48, 0.7);
+}
+
+.ex-read {
+  position: absolute;
+  left: var(--gut);
+  top: 14px;
+  max-width: 330px;
+  padding: 11px 14px;
+  background: var(--ex-glass);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  border: 1px solid var(--ex-edge);
+  border-radius: 12px;
+  color: var(--star-2);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.ex-read b {
+  color: var(--star);
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.ex-dim {
+  color: var(--star-3);
+}
+.ex-land {
+  margin: 8px 0 0;
+  color: var(--gold);
+}
+.ex-prov {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--star-3);
+  line-height: 1.4;
+}
+
+.ex-dock {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  row-gap: 4px;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 6px;
+  background: var(--ex-glass);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  border: 1px solid var(--ex-edge);
+  border-radius: 22px;
+  white-space: nowrap;
+}
+.ex-seg {
+  display: flex;
+  gap: 2px;
+  padding-left: 8px;
+  border-left: 1px solid var(--ex-edge);
+}
+.ex-spin {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 8px 0 12px;
+  color: var(--star-2);
+  font-size: 13.5px;
+}
+.ex-spin output {
+  color: var(--star);
+  font-variant-numeric: tabular-nums;
+  min-width: 40px;
+}
+.ex-spin input {
+  width: 130px;
+  appearance: none;
+  background: transparent;
+  height: 18px;
+}
+.ex-spin input:disabled {
+  opacity: 0.4;
+}
+.ex-spin input::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.22);
+}
+.ex-spin input::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--star);
+  margin-top: -5.5px;
+}
+.ex-spin input::-moz-range-track {
+  height: 3px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.22);
+}
+.ex-spin input::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--star);
+}
+.ex .ex-go {
+  margin-left: 4px;
+  color: #1a0f04;
+  background: var(--gold);
+  font-weight: 600;
+  padding: 8px 16px;
+}
+.ex .ex-go:hover {
+  color: #1a0f04;
+  background: #ffd894;
+}
+
+@media (max-width: 900px) {
+  .ex-shots {
+    top: 12px;
+    left: 12px;
+    right: 12px;
+    max-width: none;
+    justify-content: flex-start;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .ex-read {
+    left: 12px;
+    right: 12px;
+    top: 56px;
+    max-width: none;
+    font-size: 12px;
+  }
+  .ex-dock {
+    border-radius: 18px;
+    bottom: 10px;
+  }
+}
+@media (max-width: 720px) {
+  .gx[data-view='deck'] .gx-portal:has(.ex) {
+    display: grid;
+    overflow: hidden;
+  }
+  .gx-portal:has(.ex) .gx-deck {
+    height: auto;
+  }
+  .ex-read {
+    top: 60px;
+    padding: 8px 11px;
+  }
+  .ex-read .ex-dim,
+  .ex-prov {
+    display: none;
+  }
+  .ex-dock {
+    gap: 4px;
+    padding: 4px;
+  }
+  .ex .ex-b {
+    padding: 6px 9px;
+  }
+  .ex-spin input {
+    width: 96px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ex .ex-b {
+    transition: none;
+  }
+  .ex .ex-b:active {
+    transform: none;
+  }
+}
