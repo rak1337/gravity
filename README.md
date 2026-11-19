@@ -37,11 +37,11 @@ starts.
 
 <table>
 <tr>
-<td width="50%"><img src="docs/images/hole.jpg" alt="Black holes lab: a ray-traced Kerr black hole with its accretion disk and the engine's results beside it"></td>
+<td width="50%"><img src="docs/images/hole.jpg" alt="Black holes lab: a full-screen ray-traced Kerr black hole with its lensed accretion disk and the engine's live readout"></td>
 <td width="50%"><img src="docs/images/earth.jpg" alt="Earth & GPS lab: the GPS constellation around Earth with satellite clock gain against the ground"></td>
 </tr>
 <tr>
-<td>Black holes: a ray-traced Kerr hole, with the shadow size checked against the Event Horizon Telescope.</td>
+<td>Black holes: a ray-traced Kerr hole to fly round and fall into, with the shadow size checked against the Event Horizon Telescope.</td>
 <td>Earth & GPS: why satellite clocks run 38.6 µs a day fast, and what happens if nobody corrects them.</td>
 </tr>
 </table>
@@ -55,7 +55,7 @@ starts.
 | Earth & GPS | Satellite clocks against altitude, height and latitude on the geoid, Hafele–Keating flights with editable legs |
 | Clock ladder | Worked comparisons from the engine on one logarithmic scale, from a lifted tabletop to a quasar |
 | Gravity wells | Exact Schwarzschild clocks for static, orbiting, falling and moving observers, plus nested weak-field budgets |
-| Black holes | WebGL2 ray-traced shadow and accretion disk; Kerr spin, ergosphere and ISCO; Miller's planet; lensing; infall |
+| Black holes | An explorable WebGL2 ray-traced hole you fly round and fall into; shadow and accretion disk; Kerr spin, ergosphere and ISCO; Miller's planet; lensing; infall |
 | Event horizon | A fall through the horizon to the singularity, with the beacons, flashes and light cones the infaller sees |
 | Cosmos | Redshift, age and lookback time, distances, and supernova light curves stretched by 1 + z |
 | Frontiers | Warp bubbles, wormhole time machines, evaporating holes, Unruh temperature, gravitational-wave chirps, and the PPN tests that constrain them |
