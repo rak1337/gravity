@@ -646,8 +646,8 @@
 }
 .gx-index-sub {
   margin: 0;
-  max-width: 50ch;
-  font-size: 17px;
+  max-width: 52ch;
+  font-size: 18.5px;
   line-height: 1.6;
   color: var(--star-2);
   text-wrap: pretty;
@@ -1067,7 +1067,7 @@
     max-height: 72dvh;
   }
   .gx-index-sub {
-    font-size: 15px;
+    font-size: 16.5px;
   }
   .gx-node-name {
     font-size: 15px;
@@ -1660,4 +1660,19 @@
 /* Words over the inked clouds keep a soft dark halo so they read against the bright bands. */
 .gx[data-view='index'] :is(.gx-index-title, .gx-index-sub, .gx-node-name, .gx-node-blurb, .gx-index-pick) {
   text-shadow: 0 0 18px rgb(0 0 0 / 0.85), 0 0 4px rgb(0 0 0 / 0.7);
+}
+/* The labels and the wander link sit on a soft dark wash too, since the cream and gold bands are brighter than any halo. */
+.gx[data-view='index'] :is(.gx-node-name, .gx-index-pick) {
+  padding: 3px 10px 4px;
+  border-radius: 999px;
+  background-color: rgb(4 7 26 / 0.62);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+.gx[data-view='index'] .gx-index-pick {
+  padding: 6px 14px 8px;
+  background-image: none;
+}
+.gx[data-view='index'] .gx-index-sub {
+  color: var(--star);
 }

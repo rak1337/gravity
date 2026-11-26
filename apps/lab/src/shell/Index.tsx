@@ -63,6 +63,8 @@ const TINT: Record<string, Rgb> = {
 const CENTRE: readonly [number, number] = [0.05, 0.02]
 /** The narrated film, out at the lower right corner of the map. */
 const FILM: readonly [number, number] = [0.86, 0.9]
+/** Perihelion, the comet game, out at the lower left corner. */
+const GAME: readonly [number, number] = [-0.88, 0.94]
 
 interface Placed {
   x: number
@@ -70,7 +72,7 @@ interface Placed {
   r: number
 }
 
-/** Every lab's place in pixels, then space's and the film's. */
+/** Every lab's place in pixels, then space's, the film's and the game's. */
 function place(w: number, h: number, top: number, foot: number): Placed[] {
   const portrait = h > w * 1.1
   const r = Math.max(22, Math.min(46, Math.min(w, h) * 0.052))
@@ -81,7 +83,7 @@ function place(w: number, h: number, top: number, foot: number): Placed[] {
     const [u, v] = portrait ? [y, x] : [x, y]
     return { x: w / 2 + u * ax, y: top + fh / 2 + v * ay, r: r * k }
   }
-  return [...WORLDS.map((wd) => at(SPOT[wd.id] ?? [0, 0])), at(CENTRE, 1.35), at(FILM, 1.05)]
+  return [...WORLDS.map((wd) => at(SPOT[wd.id] ?? [0, 0])), at(CENTRE, 1.35), at(FILM, 1.05), at(GAME, 1.05)]
 }
 
 export function Index({ onEnter }: { onEnter: (id: string, x: number, y: number) => void }) {
@@ -294,6 +296,16 @@ export function Index({ onEnter }: { onEnter: (id: string, x: number, y: number)
       const appear = Math.max(0, Math.min(1, (age - 0.2) / 1.1))
       if (appear > 0) galaxy(g, fx, fy, fn.r * (0.6 + 0.4 * (1 - (1 - appear) ** 3)) * (hover === fi ? 1.08 : 1), still ? 1.3 : t, appear, hover === fi)
     }
+
+    const gi = WORLDS.length + 2
+    const gn = nodes[gi]
+    if (gn) {
+      const [gx, gy] = live(gi, t)
+      const ge = nodesRef.current[gi]
+      if (ge) ge.style.transform = `translate(${gx}px, ${gy}px)`
+      const appear = Math.max(0, Math.min(1, (age - 0.8) / 1.1))
+      if (appear > 0) comet(g, gx, gy, gn.r * (0.6 + 0.4 * (1 - (1 - appear) ** 3)) * (hover === gi ? 1.08 : 1), still ? 1.3 : t, appear, hover === gi)
+    }
   }, size.w > 0)
 
   const enter = (i: number) => {
@@ -379,6 +391,22 @@ export function Index({ onEnter }: { onEnter: (id: string, x: number, y: number)
         >
           <span className="gx-node-name">The film</span>
         </a>
+        <a
+          href="#/fly"
+          onClick={(e) => through(e, 'fly')}
+          ref={(el) => {
+            nodesRef.current[WORLDS.length + 2] = el
+          }}
+          className="gx-node gx-node-film"
+          aria-label="Perihelion: a game. Steer a comet round planets, suns and black holes and let their pull fling you on."
+          style={{ '--r': `${nodes[WORLDS.length + 2]?.r ?? 32}px`, '--i': 2 } as React.CSSProperties}
+          onPointerEnter={() => setHover(WORLDS.length + 2)}
+          onPointerLeave={() => setHover(null)}
+          onFocus={() => setHover(WORLDS.length + 2)}
+          onBlur={() => setHover(null)}
+        >
+          <span className="gx-node-name">Play Perihelion</span>
+        </a>
       </nav>
       <button type="button" className="gx-index-pick" onClick={wander}>
         {seen.size ? 'Take me somewhere new' : 'Take me somewhere'}
@@ -430,6 +458,62 @@ function galaxy(g: CanvasRenderingContext2D, x: number, y: number, r: number, t:
   g.scale(1, 0.62)
   inkOrb(g, 0, 0, r * 0.34, [PRINT.violet, PRINT.magenta, PRINT.vermilion, PRINT.gold, [255, 240, 200]], 0, 0, hot ? 1 : 0.85)
   g.restore()
+  g.restore()
+}
+
+/** The game's world: a ringed planet in its well, with a comet swinging round it and light to gather. */
+function comet(g: CanvasRenderingContext2D, x: number, y: number, r: number, t: number, k: number, hot: boolean) {
+  g.save()
+  g.translate(x, y)
+  g.globalAlpha = k
+  inkHalo(g, 0, 0, r * 1.02, r * (hot ? 2.2 : 1.9), PRINT.teal, hot ? 0.34 : 0.18)
+  inkOrb(g, 0, 0, r, DUSK, -0.5, -0.6)
+  g.strokeStyle = css(hot ? PRINT.gold : PRINT.teal, hot ? 0.95 : 0.6)
+  g.lineWidth = hot ? 2 : 1.3
+  g.beginPath()
+  g.arc(0, 0, r, 0, TAU)
+  g.stroke()
+  g.beginPath()
+  g.arc(0, 0, r - 2, 0, TAU)
+  g.clip()
+  // the well, in a few cold rings
+  for (let i = 0; i < 3; i++) {
+    g.fillStyle = css(COLD[i + 1]!, 0.22 + i * 0.08)
+    g.beginPath()
+    g.arc(0, 0, r * (0.78 - i * 0.16), 0, TAU)
+    g.fill()
+  }
+  // the ringed world at its heart
+  const pr = r * 0.2
+  const ring = (front: boolean) => {
+    g.strokeStyle = css(PRINT.vermilion, 0.9)
+    g.lineWidth = Math.max(1.2, r * 0.05)
+    g.beginPath()
+    g.ellipse(0, 0, pr * 1.9, pr * 0.55, -0.3, front ? 0 : Math.PI, front ? Math.PI : TAU)
+    g.stroke()
+  }
+  ring(false)
+  inkOrb(g, 0, 0, pr, [PRINT.night, PRINT.cobalt, PRINT.azure, PRINT.teal, PRINT.foam], -0.5, -0.6)
+  ring(true)
+  // the gold light round the orbit
+  const or = r * 0.6
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * TAU + 0.3
+    g.fillStyle = css(PRINT.gold, 0.85)
+    g.beginPath()
+    g.arc(Math.cos(a) * or, Math.sin(a) * or * 0.8, Math.max(1, r * 0.035), 0, TAU)
+    g.fill()
+  }
+  // the comet and its tail
+  const w = t * 0.9
+  for (let s = 14; s >= 0; s--) {
+    const a = w - s * 0.07
+    const q = 1 - s / 14
+    g.fillStyle = css(s ? PRINT.foam : [255, 255, 255], s ? 0.7 * q : 1)
+    g.beginPath()
+    g.arc(Math.cos(a) * or, Math.sin(a) * or * 0.8, Math.max(0.6, r * (s ? 0.05 * q : 0.075)), 0, TAU)
+    g.fill()
+  }
   g.restore()
 }
 
