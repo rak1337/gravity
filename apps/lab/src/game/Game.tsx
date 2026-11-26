@@ -366,6 +366,8 @@ export default function Perihelion({ onLeave }: { onLeave: () => void }) {
             <dd>burn that way</dd>
             <dt>The gold dots</dt>
             <dd>where you coast if you let go</dd>
+            <dt>Coast across a world</dt>
+            <dd>near its speed and it holds you in orbit</dd>
             <dt>A black hole</dt>
             <dd>skim just outside its edge for the most points</dd>
             <dt>P, N, Esc</dt>

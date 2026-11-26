@@ -153,6 +153,10 @@ export class Sfx {
           this.blip('sine', 1046, 1046, 0.8, 0.05, 0.18)
           this.hiss(1.2, 0.08, 2400, 300, 1.2)
           break
+        case 'lap':
+          this.blip('sine', 440, 440, 0.5, 0.06)
+          this.blip('sine', 660, 660, 0.7, 0.05, 0.12)
+          break
         case 'beam':
           this.blip('triangle', 1760, 1760, 0.07, 0.04)
           this.blip('sine', 1320, 1320, 0.25, 0.05)

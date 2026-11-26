@@ -5,7 +5,7 @@
 // the closer you dare. An arcade game with its own softened pull: none of it is a measurement.
 
 export type Kind = 'planet' | 'star' | 'hole' | 'pulsar' | 'worm'
-export type Ev = 'mote' | 'hot' | 'sling' | 'graze' | 'skim' | 'beam' | 'jet' | 'warp' | 'hit' | 'fall' | 'start' | 'over'
+export type Ev = 'mote' | 'lap' | 'hot' | 'sling' | 'graze' | 'skim' | 'beam' | 'jet' | 'warp' | 'hit' | 'fall' | 'start' | 'over'
 
 export interface Body {
   id: number
@@ -113,6 +113,61 @@ function pull(b: Body, x: number, y: number, out: [number, number]) {
   out[1] += dy * k
 }
 
+/** How far out, in radii, a body will catch a comet that is moving near its orbital speed. */
+const CATCH: Record<Kind, number> = { planet: 5, star: 4.6, hole: 7, pulsar: 16, worm: 0 }
+
+/**
+ * The body the comet is circling, if any: the strongest pull within its catch, with the comet's speed
+ * across the line to it within reach of a circle. Returns the circle's speed too.
+ */
+function orbiting(bodies: Body[], x: number, y: number, vx: number, vy: number): { b: Body; vc: number; d: number; vt: number; vr: number } | null {
+  let best: Body | null = null
+  let bestA = 0
+  let bestD = 0
+  for (const b of bodies) {
+    const d = Math.hypot(x - b.x, y - b.y)
+    if (d > b.r * CATCH[b.kind]) continue
+    const s = soft(b)
+    const q = d * d + s * s
+    const a = (b.mu * d) / (q * Math.sqrt(q))
+    if (a > bestA) {
+      best = b
+      bestA = a
+      bestD = d
+    }
+  }
+  if (!best || bestD < 1) return null
+  const ux = (x - best.x) / bestD
+  const uy = (y - best.y) / bestD
+  const vr = vx * ux + vy * uy
+  const vt = -vx * uy + vy * ux
+  const vc = Math.sqrt(bestA * bestD)
+  const f = Math.abs(vt) / vc
+  // too slow across to be circling, or fast enough to be passing through: leave it be
+  if (f < 0.5 || f > 1.7 || Math.abs(vr) > vc * 0.9) return null
+  return { b: best, vc, d: bestD, vt, vr }
+}
+
+/**
+ * The orbit's helping hand: ease the comet toward a clean circle round the body it is circling, firmer the
+ * closer it already is. A black hole's circles sink, so its edge is held, never given.
+ */
+function settle(bodies: Body[], x: number, y: number, v: [number, number], dt: number) {
+  const o = orbiting(bodies, x, y, v[0], v[1])
+  if (!o) return null
+  const { b, vc, d, vt, vr } = o
+  const ux = (x - b.x) / d
+  const uy = (y - b.y) / d
+  const fit = 1 - Math.min(1, Math.abs(Math.abs(vt) / vc - 1) / 0.7)
+  const k = 1 - Math.exp(-dt * (0.6 + 2.2 * fit))
+  const sink = b.kind === 'hole' ? -vc * 0.05 * Math.max(0, 1 - (d / b.r - 1.08) / 4) : 0
+  const nr = vr + (sink - vr) * k
+  const nt = vt + (Math.sign(vt) * vc - vt) * k
+  v[0] = nr * ux - nt * uy
+  v[1] = nr * uy + nt * ux
+  return o
+}
+
 export interface Input {
   /** Burn toward dir. */
   burn: boolean
@@ -166,6 +221,7 @@ export class Game {
   private inJet = 0
   private warpT = 0
   private told = new Set<string>()
+  private freeT = 0
   private noteId = 0
   private cells = new Map<string, Cell>()
   private taken = new Set<string>()
@@ -339,6 +395,48 @@ export class Game {
     return out
   }
 
+  /** The body being circled and how far round it the comet has gone, for the lap count. */
+  orbit: { b: Body; sweep: number; ang: number; laps: number } | null = null
+
+  private hold(bodies: Body[], dt: number) {
+    const v: [number, number] = [this.vx, this.vy]
+    const o = settle(bodies, this.x, this.y, v, dt)
+    this.vx = v[0]
+    this.vy = v[1]
+    return o?.b ?? null
+  }
+
+  /** Each whole turn round a body pays, less each time round the same one, so moving on pays best. */
+  private laps(b: Body | null) {
+    if (!b) {
+      this.orbit = null
+      return
+    }
+    const ang = Math.atan2(this.y - b.y, this.x - b.x)
+    if (!this.orbit || this.orbit.b.id !== b.id) {
+      this.orbit = { b, sweep: 0, ang, laps: 0 }
+      this.once('orbit', 'Caught in orbit. Burn to break away.')
+      return
+    }
+    let da = ang - this.orbit.ang
+    if (da > Math.PI) da -= Math.PI * 2
+    if (da < -Math.PI) da += Math.PI * 2
+    this.orbit.ang = ang
+    this.orbit.sweep += da
+    if (Math.abs(this.orbit.sweep) < Math.PI * 2) return
+    this.orbit.sweep = 0
+    this.orbit.laps++
+    const base = { hole: 260, pulsar: 220, star: 120, planet: 80, worm: 0 }[b.kind]
+    const pts = Math.round((base * this.combo) / 2 ** (this.orbit.laps - 1))
+    if (pts < 5) return
+    this.score += pts
+    this.comboT = Math.max(this.comboT, 4)
+    this.fuel = Math.min(1, this.fuel + 0.1)
+    this.pops.push({ x: this.x, y: this.y, text: `+${pts}`, t: 0, gold: true })
+    if (this.orbit.laps === 1) this.note(b.kind === 'hole' ? 'Once round the dark.' : b.kind === 'pulsar' ? 'Once round the pulsar.' : 'Once round.')
+    this.events.push('lap')
+  }
+
   /** The bodies whose pull counts, refreshed when the comet changes cell. */
   bodies(): Body[] {
     if (this.demo) return [HOME]
@@ -368,6 +466,7 @@ export class Game {
     let vx = this.vx
     let vy = this.vy
     const a: [number, number] = [0, 0]
+    const sv: [number, number] = [0, 0]
     const sub = 3
     const h = dt / sub
     for (let s = 0; s < steps; s++) {
@@ -375,6 +474,13 @@ export class Game {
         this.accel(x, y, bodies, a)
         vx += a[0] * h
         vy += a[1] * h
+        if (!this.demo) {
+          sv[0] = vx
+          sv[1] = vy
+          settle(bodies, x, y, sv, h)
+          vx = sv[0]
+          vy = sv[1]
+        }
         x += vx * h
         y += vy * h
       }
@@ -431,6 +537,9 @@ export class Game {
 
     this.vx += a[0] * dt
     this.vy += a[1] * dt
+    // a moment after a burn the hand lets go, so a push can always break an orbit
+    this.freeT = this.burning ? 0.45 : Math.max(0, this.freeT - dt)
+    this.laps(this.demo || this.freeT > 0 ? null : this.hold(bodies, dt))
     // past a brisk pace, space grows thick so the comet stays in hand
     const v = this.speed()
     if (v > FAST) {
@@ -752,6 +861,7 @@ export class Game {
     this.near.clear()
     this.beamSide.clear()
     this.skim = null
+    this.orbit = null
     const pts = 300 * this.combo
     this.score += pts
     this.combo = Math.min(8, this.combo + 1)
