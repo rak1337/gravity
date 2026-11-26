@@ -1252,9 +1252,6 @@ export default function Galaxy({ onLeave }: { onLeave: () => void }) {
         {!home && !err && <p className="gy-wait">Building the universe…</p>}
       </div>
 
-      <a className="gy-b gy-fly" href="#/fly" onClick={save}>
-        Play Perihelion
-      </a>
       <button type="button" className="gy-b gy-leave" onClick={() => (save(), onLeave())} title="All labs  Esc">
         All labs
       </button>

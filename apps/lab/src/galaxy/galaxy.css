@@ -101,17 +101,6 @@
   cursor: progress;
 }
 
-.gy .gy-fly {
-  position: absolute;
-  top: 14px;
-  right: calc(var(--gut) + 104px);
-  text-decoration: none;
-  background: var(--glass);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
-  border: 1px solid var(--edge);
-  color: var(--gold);
-}
 .gy .gy-leave {
   position: absolute;
   top: 14px;
@@ -449,8 +438,7 @@
     bottom: 128px;
     max-width: none;
   }
-  .gy .gy-leave,
-  .gy .gy-fly {
+  .gy .gy-leave {
     top: auto;
     bottom: calc(100% - 50px);
   }
