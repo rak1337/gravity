@@ -1,0 +1,309 @@
+/* Plates: full-window ink prints you work on (the galaxy). The picture fills the
+   window; text sits in a column on the right over a fall of shadow, set like the captions on a print,
+   with no boxes or instrument chrome. */
+
+.pl {
+  --star: #e2f0ee;
+  --star-2: rgba(226, 240, 238, 0.74);
+  --star-3: rgba(226, 240, 238, 0.5);
+  --azure: #4a96ff;
+  --teal: #2cb8c8;
+  --gold: #ffcc5c;
+  --vermilion: #ff622e;
+  --magenta: #ec4378;
+  --book: 'Literata Variable', Georgia, serif;
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --gut: clamp(16px, 3vw, 40px);
+  --side: min(380px, 34vw);
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  overflow: hidden;
+  background: #02040e;
+  color: var(--star-2);
+  font-family: var(--book);
+}
+
+.pl-view {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+}
+.pl-view[data-drag] {
+  cursor: grabbing;
+}
+.pl-view[data-mode='light'] {
+  cursor: crosshair;
+}
+.pl-view canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.pl-bar {
+  position: absolute;
+  top: 14px;
+  left: var(--gut);
+  right: var(--gut);
+  display: flex;
+  align-items: baseline;
+  gap: 18px;
+  pointer-events: none;
+}
+.pl-bar > * {
+  pointer-events: auto;
+}
+.pl-title {
+  margin: 0;
+  font: italic 400 clamp(22px, 2.6vw, 32px) / 1.1 var(--book);
+  color: var(--star);
+  text-shadow: 0 0 18px rgb(0 0 0 / 0.85);
+  pointer-events: none;
+}
+.pl-lede {
+  margin: 0;
+  font-size: 14px;
+  font-style: italic;
+  color: var(--star-3);
+  text-shadow: 0 0 14px rgb(0 0 0 / 0.9);
+  pointer-events: none;
+}
+
+/* Text buttons: words that light up, an inked underline when chosen. */
+.pl .pl-b {
+  font: 450 14px/1.2 var(--book);
+  color: var(--star-3);
+  background: none;
+  border: 0;
+  padding: 6px 2px;
+  cursor: pointer;
+  white-space: nowrap;
+  text-shadow: 0 0 12px rgb(0 0 0 / 0.9);
+  background-image: linear-gradient(currentColor, currentColor);
+  background-size: 0% 1.5px;
+  background-position: 0 100%;
+  background-repeat: no-repeat;
+  transition:
+    color 160ms var(--ease),
+    background-size 240ms var(--ease);
+}
+.pl .pl-b:hover {
+  color: var(--star);
+}
+.pl .pl-b[aria-pressed='true'] {
+  color: var(--gold);
+  background-size: 100% 1.5px;
+}
+.pl .pl-b:focus-visible {
+  outline: 1.5px solid var(--azure);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+.pl .pl-b:active {
+  transform: translateY(1px);
+}
+.pl .pl-leave {
+  color: var(--star-2);
+}
+
+.pl-side {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: calc(var(--side) + var(--gut) * 2);
+  padding: 76px var(--gut) 24px calc(var(--gut) * 1.6);
+  overflow-y: auto;
+  background: linear-gradient(to left, rgba(2, 4, 14, 0.92) 0%, rgba(2, 4, 14, 0.78) 62%, rgba(2, 4, 14, 0));
+  scrollbar-width: thin;
+}
+.pl-sec {
+  margin: 0 0 22px;
+}
+.pl-k {
+  margin: 0 0 6px;
+  font-size: 12.5px;
+  letter-spacing: 0.06em;
+  color: var(--star-3);
+}
+.pl-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+}
+.pl-name {
+  margin: 0 0 2px;
+  font: italic 400 24px/1.15 var(--book);
+  color: var(--star);
+}
+.pl-sub {
+  margin: 0 0 14px;
+  font-size: 13.5px;
+  color: var(--star-3);
+}
+.pl-read {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 14px;
+  margin: 0 0 18px;
+  align-items: baseline;
+}
+.pl-read dt {
+  font-style: italic;
+  font-size: 14px;
+  color: var(--teal);
+}
+.pl-read dd {
+  margin: 0;
+}
+.pl-read b {
+  font: 500 19px/1.25 var(--book);
+  font-variant-numeric: tabular-nums;
+  color: var(--star);
+}
+.pl-read small {
+  display: block;
+  font-size: 12.5px;
+  font-style: italic;
+  color: var(--star-3);
+}
+.pl-src {
+  margin: 4px 0 0;
+  font-size: 12px;
+  font-style: italic;
+  color: var(--star-3);
+}
+.pl-note {
+  margin: 0 0 14px;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.pl-wait {
+  color: var(--star-3);
+  font-style: italic;
+}
+
+.pl-foot {
+  position: absolute;
+  left: var(--gut);
+  right: calc(var(--side) + var(--gut) * 2);
+  bottom: max(16px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+  pointer-events: none;
+}
+.pl-foot > * {
+  pointer-events: auto;
+}
+.pl-hint {
+  margin: 0;
+  font-size: 13px;
+  font-style: italic;
+  color: var(--star-3);
+  text-shadow: 0 0 12px rgb(0 0 0 / 0.9);
+  pointer-events: none;
+}
+
+.pl-err {
+  position: absolute;
+  inset: 45% 16px auto;
+  margin: 0;
+  text-align: center;
+}
+
+@media (max-width: 760px) {
+  .pl {
+    --side: 100vw;
+  }
+  .pl-side {
+    top: auto;
+    left: 0;
+    width: auto;
+    max-height: 44vh;
+    padding: 22px var(--gut) 18px;
+    background: linear-gradient(to top, rgba(2, 4, 14, 0.94) 70%, rgba(2, 4, 14, 0));
+  }
+  .pl-foot {
+    right: var(--gut);
+    bottom: calc(44vh + 6px);
+  }
+  .pl-lede {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pl .pl-b {
+    transition: none;
+  }
+}
+
+/* the atlas of real places, and the ways on into the labs */
+.pl-group {
+  margin: 0 0 12px;
+}
+.pl-gk {
+  margin: 0 0 2px;
+  font: italic 400 14px/1.3 var(--book);
+  color: var(--teal);
+}
+.pl-list,
+.pl-go {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pl-list button {
+  display: flex;
+  width: 100%;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 3px 0;
+  border: 0;
+  background: none;
+  color: var(--star);
+  font: 400 15px/1.35 var(--book);
+  text-align: left;
+  cursor: pointer;
+}
+.pl-list small {
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--star-3);
+}
+.pl-list button:hover span,
+.pl-list button:focus-visible span {
+  color: var(--gold, #ffcc5c);
+}
+.pl-go li {
+  margin: 0 0 8px;
+}
+.pl-go a {
+  display: block;
+  text-decoration: none;
+  color: var(--star);
+}
+.pl-go span {
+  font: italic 400 16px/1.3 var(--book);
+  border-bottom: 1px solid rgba(255, 204, 92, 0.35);
+}
+.pl-go small {
+  display: block;
+  margin-top: 1px;
+  font-size: 12.5px;
+  color: var(--star-3);
+}
+.pl-go a:hover span,
+.pl-go a:focus-visible span {
+  color: var(--gold, #ffcc5c);
+  border-bottom-color: currentColor;
+}

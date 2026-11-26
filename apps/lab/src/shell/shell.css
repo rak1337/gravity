@@ -1,21 +1,24 @@
-/* The shell and its kit, set in deep space. True black, starlight for text, and four accents taken
-   from real light: blue-white of a hot star, gold of a sun, the red of hydrogen, the violet of a far
-   nebula. One book face (Literata) for everything, with tabular figures so live values do not jitter.
+/* The shell and its kit, set in the inks of a night print: a navy dark, foam-white starlight for
+   text, and accents from the two ink families, azure and teal from the cold one, gold, magenta and
+   violet from the fire one. One book face (Literata) for everything, with tabular figures so live values do not jitter.
    The sky itself is a canvas behind everything (Sky.tsx).
    Everything is prefixed gx- so the older lab pages keep their own styles until they are rebuilt. */
 
 .gx {
-  --void: #000;
-  --void-2: rgba(6, 7, 14, 0.82);
-  --star: #eef0f7;
-  --star-2: rgba(238, 240, 247, 0.72);
-  --star-3: rgba(238, 240, 247, 0.48);
-  --star-4: rgba(238, 240, 247, 0.14);
-  --gold: #ffc76b;
-  --blue: #8fb8ff;
-  --red: #ff6b8b;
-  --violet: #b69cff;
-  --glass: rgba(8, 9, 18, 0.78);
+  --void: #02040e;
+  --void-2: rgba(4, 7, 22, 0.82);
+  --star: #e2f0ee;
+  --star-2: rgba(226, 240, 238, 0.72);
+  --star-3: rgba(226, 240, 238, 0.48);
+  --star-4: rgba(226, 240, 238, 0.14);
+  --gold: #ffcc5c;
+  --blue: #4a96ff;
+  --red: #ec4378;
+  --violet: #a070e6;
+  --teal: #2cb8c8;
+  --foam: #ccf4ec;
+  --vermilion: #ff622e;
+  --glass: rgba(6, 10, 30, 0.78);
   --title: 'Literata Variable', Georgia, 'Times New Roman', serif;
   --book: 'Literata Variable', Georgia, 'Times New Roman', serif;
   --ease: cubic-bezier(0.23, 1, 0.32, 1);
@@ -46,10 +49,8 @@
   pointer-events: none;
   transition: opacity 0.9s ease;
 }
-/* Inside a lab the sky steps back, so the lab's own drawing and numbers lead. */
-.gx:not([data-view='index']) .gx-sky {
-  opacity: 0.42;
-}
+/* Inside a lab the sky is drawn calmer by its own shader (the clouds sink to the edges and darken),
+   so the lab's own drawing and numbers lead without the print going muddy. */
 .gx :focus-visible {
   outline: 2px solid var(--gold);
   outline-offset: 3px;
@@ -66,7 +67,7 @@
   color: inherit;
 }
 .gx ::selection {
-  background: rgba(255, 199, 107, 0.32);
+  background: rgba(255, 204, 92, 0.32);
 }
 
 /* ── the top of the board ── */
@@ -411,6 +412,21 @@
   font: italic 400 17px/1.2 var(--book);
   white-space: nowrap;
 }
+.gx-line[data-long] {
+  row-gap: 2px;
+}
+.gx-line[data-long] > .gx-key {
+  grid-column: 1 / -1;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.gx-line[data-long] > :nth-child(2) {
+  grid-column: 2;
+}
+.gx-line[data-long] > .gx-ev {
+  grid-column: 3;
+  grid-row: 2;
+}
 .gx-line > .gx-ev {
   grid-column: 3;
   grid-row: 1;
@@ -573,7 +589,7 @@
 .gx-now {
   gap: 4px !important;
   padding: 10px 12px !important;
-  background: rgba(255, 199, 107, 0.08);
+  background: rgba(255, 204, 92, 0.08);
   border-left: 2px solid var(--gold);
   border-radius: 0 6px 6px 0;
   animation: gx-rise 220ms var(--ease);
@@ -1147,13 +1163,13 @@
 .gx-stage .stage-tl .muted {
   font-style: normal;
   font-size: 13.5px;
-  color: rgba(238, 240, 247, 0.6);
+  color: rgba(226, 240, 238, 0.6);
 }
 .gx-stage .stage-cap {
   left: var(--gut);
   bottom: 16px;
   font: 13.5px var(--book);
-  color: rgba(238, 240, 247, 0.66);
+  color: rgba(226, 240, 238, 0.66);
   text-shadow: var(--halo);
 }
 .gx-stage .hud {
@@ -1171,7 +1187,7 @@
   font: 14px var(--book);
   color: var(--star);
   background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(238, 240, 247, 0.22);
+  border: 1px solid rgba(226, 240, 238, 0.22);
   border-radius: 999px;
   padding: 6px 16px;
   cursor: pointer;
@@ -1184,7 +1200,7 @@
 }
 .gx-stage .btn:hover:not(:disabled),
 .gx-tools .btn:hover:not(:disabled) {
-  background: rgba(255, 199, 107, 0.1);
+  background: rgba(255, 204, 92, 0.1);
 }
 .gx-tools .btn:disabled {
   opacity: 0.45;
@@ -1197,7 +1213,7 @@
 }
 .gx-tools .muted.small {
   font: italic 13px var(--book);
-  color: rgba(238, 240, 247, 0.6);
+  color: rgba(226, 240, 238, 0.6);
 }
 .fr-inset {
   position: relative;
@@ -1220,7 +1236,7 @@
 .fr-inset .stage-tl .muted {
   font-style: normal;
   font-size: 12.5px;
-  color: rgba(238, 240, 247, 0.6);
+  color: rgba(226, 240, 238, 0.6);
 }
 .gx-readout .pulls {
   margin: 0 0 14px;
@@ -1231,12 +1247,12 @@
   font-variant-numeric: tabular-nums;
 }
 .gx-readout .pull-name {
-  color: rgba(238, 240, 247, 0.72);
+  color: rgba(226, 240, 238, 0.72);
 }
 .gx-readout .pull-track {
   height: 6px;
   border-radius: 999px;
-  background: rgba(238, 240, 247, 0.08);
+  background: rgba(226, 240, 238, 0.08);
 }
 .gx-tools .fr-pair {
   display: grid;
@@ -1248,7 +1264,7 @@
   display: grid;
   gap: 4px;
   font: 13.5px var(--book);
-  color: rgba(238, 240, 247, 0.72);
+  color: rgba(226, 240, 238, 0.72);
 }
 .gx-tools .numfield input {
   width: 100%;
@@ -1256,7 +1272,7 @@
   font-variant-numeric: tabular-nums;
   color: var(--star);
   background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(238, 240, 247, 0.22);
+  border: 1px solid rgba(226, 240, 238, 0.22);
   border-radius: 8px;
   padding: 6px 10px;
 }
@@ -1339,7 +1355,7 @@
   text-align: left;
   font-weight: 500;
   color: var(--star-3);
-  background: rgba(6, 7, 14, 0.96);
+  background: rgba(4, 7, 22, 0.96);
   padding: 12px 16px;
 }
 .gx-table td {
@@ -1378,7 +1394,7 @@
   font-variant-numeric: tabular-nums;
   color: var(--star);
   background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(238, 240, 247, 0.22);
+  border: 1px solid rgba(226, 240, 238, 0.22);
   border-radius: 8px;
   padding: 6px 10px;
 }
@@ -1639,4 +1655,9 @@
 }
 .gx-sources a:hover {
   text-decoration-color: var(--gold);
+}
+
+/* Words over the inked clouds keep a soft dark halo so they read against the bright bands. */
+.gx[data-view='index'] :is(.gx-index-title, .gx-index-sub, .gx-node-name, .gx-node-blurb, .gx-index-pick) {
+  text-shadow: 0 0 18px rgb(0 0 0 / 0.85), 0 0 4px rgb(0 0 0 / 0.7);
 }

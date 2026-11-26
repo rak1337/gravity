@@ -9,6 +9,7 @@ import { duration, sci, signed, sup } from '../lib/format.ts'
 import { fit, reducedMotion, useFrame, useLatest, useEngine, usePersist, useSize } from '../lib/hooks.ts'
 import { Tex } from '../lib/ui.tsx'
 import { INKS } from '../shell/inks.ts'
+import { DUSK, PRINT, inkHalo, inkOrb } from '../lib/ink2d.ts'
 import { Chip, Evidence, Guide, Line, Modes, Now, Play, Problem, Segmented, Stage, Tools } from '../shell/kit.tsx'
 
 type Scene = 'ladder' | 'race'
@@ -228,17 +229,10 @@ function LadderView({ data, sel, setSel }: { data: Scenario[] | null; sel: strin
     const { W, H, spine, top, bottom, reach } = L
     const g = fit(c, W, H)
     g.clearRect(0, 0, W, H)
-    // Cool calm at the foot, warm violence at the top.
-    const ember = g.createRadialGradient(spine, top, 0, spine, top, Math.min(L.wide ? 380 : 240, spine + 20, W - spine))
-    ember.addColorStop(0, css(INKS.hot, 0.16))
-    ember.addColorStop(1, css(INKS.hot, 0))
-    g.fillStyle = ember
-    g.fillRect(0, 0, W, H)
-    const calm = g.createRadialGradient(spine, bottom, 0, spine, bottom, Math.min(L.wide ? 320 : 200, spine + 20, W - spine))
-    calm.addColorStop(0, css(INKS.cool, 0.1))
-    calm.addColorStop(1, css(INKS.cool, 0))
-    g.fillStyle = calm
-    g.fillRect(0, 0, W, H)
+    // Cool calm at the foot, fire at the top, each a stepped pool of ink rather than a soft glow.
+    inkHalo(g, spine, top, 0, Math.min(L.wide ? 380 : 240, spine + 20, W - spine), PRINT.magenta, 0.2, 6)
+    inkHalo(g, spine, top, 0, Math.min(L.wide ? 200 : 130, spine + 20, W - spine), PRINT.vermilion, 0.14, 3)
+    inkHalo(g, spine, bottom, 0, Math.min(L.wide ? 320 : 200, spine + 20, W - spine), PRINT.teal, 0.14, 5)
 
     // Decade marks, every third one numbered.
     const yOf = (e: number) => bottom - ((e - LO) / (HI - LO)) * (bottom - top)
@@ -260,10 +254,13 @@ function LadderView({ data, sel, setSel }: { data: Scenario[] | null; sel: strin
       }
     }
 
+    // the spine in stepped inks, cold at the foot to fire at the top
     const sp = g.createLinearGradient(0, bottom, 0, top)
-    sp.addColorStop(0, css(INKS.cool, 0.4))
-    sp.addColorStop(0.55, css(INKS.warm, 0.7))
-    sp.addColorStop(1, css(INKS.hot, 1))
+    const SPINE = [PRINT.azure, PRINT.teal, PRINT.gold, PRINT.vermilion, PRINT.magenta] as const
+    SPINE.forEach((c, i) => {
+      sp.addColorStop(i / SPINE.length, css(c, 0.5 + i * 0.12))
+      sp.addColorStop((i + 1) / SPINE.length - 0.001, css(c, 0.5 + i * 0.12))
+    })
     g.fillStyle = sp
     g.fillRect(spine - 1, top - 14, 2, bottom - top + 28)
     g.globalAlpha = 0.2
@@ -388,15 +385,10 @@ function RaceView({ cur, lapse, running }: { cur: Scenario | null; lapse: number
 }
 
 function dial(g: CanvasRenderingContext2D, cx: number, cy: number, R: number, t: number, speed: number, ink: Rgb, label: string) {
-  const halo = g.createRadialGradient(cx, cy, R * 0.6, cx, cy, R * 1.5)
-  halo.addColorStop(0, css(ink, 0.1))
-  halo.addColorStop(1, css(ink, 0))
-  g.fillStyle = halo
-  g.fillRect(cx - R * 1.5, cy - R * 1.5, R * 3, R * 3)
-  g.fillStyle = 'rgba(0,0,0,0.55)'
+  inkHalo(g, cx, cy, R, R * 1.45, ink, 0.16, 4)
+  inkOrb(g, cx, cy, R, DUSK, -0.5, -0.6, 0.92)
   g.beginPath()
   g.arc(cx, cy, R, 0, Math.PI * 2)
-  g.fill()
   g.strokeStyle = css(ink, 0.6)
   g.lineWidth = 1.5
   g.stroke()

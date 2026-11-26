@@ -21,7 +21,7 @@ function rng(seed: number) {
 }
 
 // Star colours by temperature, hot blue-white to cool orange.
-const TINTS = ['#cfe0ff', '#e8eeff', '#fff8ee', '#ffe9c8', '#ffd2a1']
+const TINTS = ['#ccf4ec', '#e8eeff', '#fff8ee', '#ffe9c8', '#ffd2a1']
 
 function paint(w: number, h: number, dpr: number, depth: number, seed: number): HTMLCanvasElement {
   const pad = 60 * depth

@@ -12,7 +12,11 @@ import { Tex } from '../lib/ui.tsx'
 import { LightCone, type Frame } from '../labs/cosmos/LightCone.tsx'
 import { Chart } from '../shell/Chart.tsx'
 import { INKS } from '../shell/inks.ts'
+import { hatch, inkHalo } from '../lib/ink2d.ts'
+
 import { Chip, Evidence, Guide, Line, Modes, Now, Problem, Segmented, Slider, Stage, Tools } from '../shell/kit.tsx'
+
+const to255 = (c: readonly [number, number, number]): Rgb => [Math.round(c[0] * 255), Math.round(c[1] * 255), Math.round(c[2] * 255)]
 
 type Scene = 'slow' | 'cone'
 const SCENES = [
@@ -255,11 +259,7 @@ function Supernovae({ z }: { z: number }) {
       const cy = top + panelH * 0.45
       const spin = still ? 0 : time * 0.03
       const col = blackbody(5200 / kk)
-      const core = g.createRadialGradient(cx, cy, 0, cx, cy, s * 0.5)
-      core.addColorStop(0, rgb(col, 0.5))
-      core.addColorStop(1, rgb(col, 0))
-      g.fillStyle = core
-      g.fillRect(cx - s, cy - s, s * 2, s * 2)
+      inkHalo(g, cx, cy, 0, s * 0.5, to255(col), 0.5, 4)
       const cs = Math.cos(spin)
       const sn = Math.sin(spin)
       for (const p of gal) {
@@ -272,13 +272,7 @@ function Supernovae({ z }: { z: number }) {
       const sy = cy - s * 0.16
       const sc = blackbody(10000 / kk)
       const R = 3 + 34 * Math.sqrt(f)
-      const gr = g.createRadialGradient(sx, sy, 0, sx, sy, R)
-      gr.addColorStop(0, rgb(sc, Math.min(1, 0.25 + f)))
-      gr.addColorStop(1, rgb(sc, 0))
-      g.fillStyle = gr
-      g.beginPath()
-      g.arc(sx, sy, R, 0, Math.PI * 2)
-      g.fill()
+      inkHalo(g, sx, sy, 0, R, to255(sc), Math.min(1, 0.25 + f), 5)
       g.textAlign = 'center'
       g.font = `italic 500 ${fs}px ${FONT}`
       g.fillStyle = css(ink, 1)
@@ -311,11 +305,13 @@ function Supernovae({ z }: { z: number }) {
       }
       g.lineTo(px + pw, py + ph)
       g.lineTo(px, py + ph)
-      const fill = g.createLinearGradient(0, py, 0, py + ph)
-      fill.addColorStop(0, css(ink, 0.18))
-      fill.addColorStop(1, css(ink, 0))
-      g.fillStyle = fill
+      // the area under the curve as a print shades it: a flat wash and pen hatching
+      g.fillStyle = css(ink, 0.08)
       g.fill()
+      g.save()
+      g.clip()
+      hatch(g, px + pw / 2, py + ph / 2, Math.hypot(pw, ph) / 2, -0.9, 5, ink, 0.22)
+      g.restore()
       g.beginPath()
       for (let i = 0; i <= 300; i++) {
         const t = (i / 300) * span

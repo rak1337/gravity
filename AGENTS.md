@@ -19,16 +19,20 @@
 
 ## Skills
 
-Selected with skill-hub from agent-skills on 2026-11-11. Re-run skill-hub when the work changes.
+Selected with skill-hub from agent-skills on 2026-11-18 for the visual design overhaul. Re-run
+skill-hub when the work changes.
 
 | Skill | Why it is here |
 | --- | --- |
-| api-and-interface-design | The versioned JSON protocol is the only boundary between engine and labs. |
-| performance-optimization | Sweeps, geodesic integration and per-frame canvas and WebGL drawing must stay fast. |
-| frontend-design | Each lab is a visual explanation; layout and hierarchy carry the teaching. |
-| emil-design-eng | Animation and interaction polish on the canvases and controls. |
+| frontend-design | The overhaul needs a real point of view for a space theme, not a component-kit default. |
+| web-design-guidelines | Accessibility, keyboard and responsive checks across ten labs, the map and the film. |
 | react-best-practices | React 19 labs with workers, effects and animation loops. |
-| web-design-guidelines | Accessibility and responsive checks across the labs. |
+| performance-optimization | Per-frame canvas and WebGL drawing must stay fast through the restyle. |
+| react-view-transitions | Moving between the map, the labs and the film should animate natively. |
+| review-animations | A strict pass on every new transition before it merges. |
+
+emil-design-eng is installed globally, so it is not repeated here. api-and-interface-design is left
+out for this phase because the protocol is not changing.
 
 Plugins to install: none.
 Missing setup: none.

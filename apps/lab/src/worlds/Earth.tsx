@@ -12,6 +12,7 @@ import { fit, reducedMotion, useEngine, useFrame, useLatest, usePersist, useSize
 import { Tex } from '../lib/ui.tsx'
 import { Chart } from '../shell/Chart.tsx'
 import { INKS } from '../shell/inks.ts'
+import { PRINT, inkHalo, inkOrb } from '../lib/ink2d.ts'
 import { Chip, Evidence, Guide, Line, Modes, Now, Play, Problem, Segmented, Slider, Stage, Tools } from '../shell/kit.tsx'
 
 type Scene = 'gps' | 'orbit' | 'height' | 'trip'
@@ -583,14 +584,11 @@ function Globe({ alt, sweep, O }: { alt: number; sweep: ResultOf<'earth.altitude
       if (n !== 'Starlink' && n !== 'Galileo') g.fillText(n, cx, cy + r + 15)
     }
     // Earth: a small lit globe, sunlit from the upper left, with a hairline limb.
-    const lit = g.createRadialGradient(cx - Rpx * 0.35, cy - Rpx * 0.35, Rpx * 0.1, cx, cy, Rpx)
-    lit.addColorStop(0, 'rgb(64, 120, 200)')
-    lit.addColorStop(1, 'rgb(8, 20, 46)')
-    g.fillStyle = lit
+    inkHalo(g, cx, cy, Rpx, Rpx * 1.35, PRINT.teal, 0.22, 4)
+    inkOrb(g, cx, cy, Rpx, [PRINT.navy, PRINT.indigo, PRINT.cobalt, PRINT.azure, PRINT.teal, PRINT.foam], -0.6, -0.6)
     g.beginPath()
     g.arc(cx, cy, Rpx, 0, Math.PI * 2)
-    g.fill()
-    g.strokeStyle = css(INKS.cool, 0.55)
+    g.strokeStyle = css(PRINT.teal, 0.7)
     g.lineWidth = 1.5
     g.stroke()
     g.lineWidth = 1

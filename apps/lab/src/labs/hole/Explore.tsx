@@ -15,14 +15,15 @@ const MASSES = [
   { name: '10 M☉', m: 10 },
 ]
 const MODES: { id: ColourMode; label: string }[] = [
+  { id: 'film', label: 'Film' },
   { id: 'light', label: 'Light' },
   { id: 'shift', label: 'Redshift' },
   { id: 'order', label: 'Image order' },
 ]
-interface Shot { name: string; spin: number; theta: number; r: number; fov: number; doppler: boolean }
+interface Shot { name: string; spin: number; theta: number; r: number; fov: number; doppler: boolean; film?: boolean }
 const SHOTS: Shot[] = [
   { name: 'Edge on', spin: 0.9, theta: 86, r: 26, fov: 46, doppler: true },
-  { name: 'Film look', spin: 0.6, theta: 87.5, r: 22, fov: 58, doppler: false },
+  { name: 'Film look', spin: 0.6, theta: 87.5, r: 22, fov: 58, doppler: false, film: true },
   { name: 'From the pole', spin: 0.9, theta: 12, r: 24, fov: 44, doppler: true },
   { name: 'Skimming the photon ring', spin: 0.99, theta: 80, r: 5.2, fov: 90, doppler: true },
 ]
@@ -41,7 +42,7 @@ const R_OUT = 26
 
 export default function Explore() {
   const [spin, setSpin] = usePersist('hole.ex.spin', 0.9)
-  const [mode, setMode] = usePersist<ColourMode>('hole.ex.mode', 'light')
+  const [mode, setMode] = usePersist<ColourMode>('hole.ex.colour', 'film')
   const [doppler, setDoppler] = usePersist('hole.ex.doppler', true)
   const [hotspot, setHotspot] = usePersist('hole.ex.hotspot', false)
   const [grid, setGrid] = usePersist('hole.ex.grid', false)
@@ -70,6 +71,33 @@ export default function Explore() {
   const live = useRef<HTMLDivElement>(null)
   const prof = useRef<Float32Array | null>(null)
   useEffect(() => { prof.current = profile.data ? Float32Array.from(profile.data.temperature_rel) : null }, [profile.data])
+  // While nothing is touched the camera keeps drifting round the hole, and the controls fade.
+  const touched = useRef(performance.now())
+  const [idle, setIdle] = useState(false)
+  const wake = () => {
+    touched.current = performance.now()
+    if (idle) setIdle(false)
+  }
+  useEffect(() => {
+    const on = () => wake()
+    addEventListener('pointermove', on, { passive: true })
+    addEventListener('keydown', on)
+    const id = setInterval(() => {
+      const quiet = performance.now() - touched.current > 3500 && !document.activeElement?.closest('.ex-dock, .ex-shots, .gx-bar, .gx-ledge')
+      setIdle(quiet)
+    }, 500)
+    return () => {
+      removeEventListener('pointermove', on)
+      removeEventListener('keydown', on)
+      clearInterval(id)
+    }
+  })
+  useEffect(() => {
+    const root = document.documentElement
+    if (idle) root.dataset.cinema = 'idle'
+    else delete root.dataset.cinema
+    return () => { delete root.dataset.cinema }
+  }, [idle])
   const st = useLatest({ spin, mode, doppler, hotspot, grid, disk, falling, fall: fall.data, size, props: props.data })
 
   useEffect(() => {
@@ -84,6 +112,11 @@ export default function Explore() {
     const s = st.current, r = rt.current, c = cam.current
     if (!r || !s.size.w) return
     clock.current += still ? 0 : dt
+    // the slow drift starts a few seconds after the last touch and eases in
+    if (!still && s.falling === 'no' && !last.current) {
+      const quiet = (performance.now() - touched.current) / 1000 - 3
+      if (quiet > 0) c.phi -= dt * 0.035 * Math.min(1, quiet / 4)
+    }
     const k = still ? 1 : 1 - Math.exp(-dt * 3)
     c.goal.r = Math.max(minR(), c.goal.r)
     c.r = Math.exp(Math.log(c.r) + (Math.log(c.goal.r) - Math.log(c.r)) * k)
@@ -143,6 +176,7 @@ export default function Explore() {
   const shoot = (s: Shot) => {
     stopFall()
     setSpin(s.spin); setDoppler(s.doppler)
+    if (s.film) { setMode('film'); setDisk(true) }
     Object.assign(cam.current.goal, { r: s.r, theta: s.theta, fov: s.fov })
     cam.current.yaw = 0; cam.current.pitch = 0
   }
@@ -217,7 +251,7 @@ export default function Explore() {
             )}
           </>
         )}
-        <div className="ex-prov">{inside ? 'Drag to look around.' : 'Drag to orbit, scroll to move closer, arrow keys work too.'} Numbers: Kerr metric, exact; disk temperature Novikov–Thorne.</div>
+        <div className="ex-prov">{inside ? 'Drag to look around.' : 'Drag to orbit, scroll to move closer, arrow keys work too.'} Numbers: Kerr metric, exact; disk temperature Novikov–Thorne.{mode === 'film' && ' Colour graded for the screen; Light shows the true blackbody colour.'}</div>
       </aside>
 
       <div className="ex-dock">

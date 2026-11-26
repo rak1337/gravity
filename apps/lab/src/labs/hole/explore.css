@@ -265,3 +265,33 @@
     transform: none;
   }
 }
+
+/* Cinema: a few seconds after the last touch the controls and the shell fade away and the hole
+   has the whole screen. Any pointer movement or key brings them back; focus inside keeps them. */
+.gx-bar,
+.gx-ledge,
+.ex-read,
+.ex-dock,
+.ex-shots {
+  transition: opacity 900ms var(--ease);
+}
+html[data-cinema='idle'] :is(.gx-bar, .gx-ledge, .ex-read, .ex-dock, .ex-shots) {
+  opacity: 0;
+  transition-duration: 2400ms;
+}
+html[data-cinema='idle'] .ex-view {
+  cursor: none;
+}
+/* the strips above and below the picture go to plain black, like a print's letterbox */
+.gx:has(.ex) > .gx-sky {
+  transition: opacity 900ms var(--ease);
+}
+html[data-cinema='idle'] .gx:has(.ex) > .gx-sky {
+  opacity: 0;
+  transition-duration: 2400ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-cinema='idle'] :is(.gx-bar, .gx-ledge, .ex-read, .ex-dock, .ex-shots) {
+    transition-duration: 0ms;
+  }
+}

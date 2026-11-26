@@ -1,19 +1,19 @@
 :root {
   color-scheme: dark;
-  --bg: #000;
-  --bg-2: rgba(8, 9, 18, 0.7);
-  --panel: rgba(12, 13, 24, 0.72);
-  --panel-2: rgba(20, 22, 36, 0.8);
-  --line: rgba(238, 240, 247, 0.13);
-  --line-2: rgba(238, 240, 247, 0.26);
-  --ink: #eef0f7;
-  --ink-2: rgba(238, 240, 247, 0.76);
-  --muted: rgba(238, 240, 247, 0.52);
-  --slow: #ff6b8b;
-  --fast: #8fb8ff;
-  --gold: #ffc76b;
-  --light: #8fb8ff;
-  --grav: #b69cff;
+  --bg: #02040e;
+  --bg-2: rgba(6, 10, 30, 0.7);
+  --panel: rgba(8, 12, 34, 0.74);
+  --panel-2: rgba(14, 20, 52, 0.82);
+  --line: rgba(226, 240, 238, 0.13);
+  --line-2: rgba(226, 240, 238, 0.26);
+  --ink: #e2f0ee;
+  --ink-2: rgba(226, 240, 238, 0.76);
+  --muted: rgba(226, 240, 238, 0.52);
+  --slow: #ec4378;
+  --fast: #4a96ff;
+  --gold: #ffcc5c;
+  --light: #4a96ff;
+  --grav: #a070e6;
   --sans: 'Literata Variable', Georgia, serif;
   --mono: 'Literata Variable', Georgia, serif;
   --serif: 'Literata Variable', Georgia, serif;
@@ -154,7 +154,7 @@ output,
 }
 .stage {
   position: relative;
-  background: radial-gradient(120% 90% at 50% 40%, #0b111c, #04060a);
+  background: radial-gradient(120% 90% at 50% 40%, #0c1638, #02040e);
   border: 1px solid var(--line);
   border-radius: var(--r);
   overflow: hidden;
@@ -1011,7 +1011,7 @@ pre.out {
   width: 100%;
   max-width: 520px;
   aspect-ratio: 1;
-  background: radial-gradient(closest-side, #0b111c, #04060a);
+  background: radial-gradient(closest-side, #0c1638, #02040e);
   border: 1px solid var(--line);
   border-radius: var(--r);
 }

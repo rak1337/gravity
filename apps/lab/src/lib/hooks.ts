@@ -14,6 +14,9 @@ export function useSize<T extends HTMLElement>(): [RefObject<T | null>, Size] {
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
+    // Measure once now, so the first frames have a size before the observer reports.
+    const b = el.getBoundingClientRect()
+    if (b.width > 0) setSize({ w: Math.floor(el.clientWidth), h: Math.floor(el.clientHeight) })
     const ro = new ResizeObserver(([e]) => {
       const r = e!.contentRect
       const w = Math.floor(r.width)
@@ -111,3 +114,6 @@ export function usePersist<T>(key: string, initial: T): [T, (v: T | ((p: T) => T
   }, [key, v])
   return [v, setV]
 }
+
+/** A value passed after the route in the address, as in #/gravity?body=sirius-b. */
+export const hashParam = (name: string) => new URLSearchParams(location.hash.split('?')[1] ?? '').get(name)
