@@ -1,5 +1,6 @@
 // Small synthesized sounds, kept quiet: a soft hiss while burning, a chime for each light gathered (rising with
-// the run of passes), a sweep for a slingshot, a thud for a knock and a long fall for a black hole.
+// the run of passes), a sweep for a slingshot, a thud for a knock and a long fall for a black hole. Near a hole a
+// low drone rises under it all, and a thin tone climbs while the comet rides the edge.
 
 import type { Ev } from './comet.ts'
 
@@ -8,6 +9,7 @@ export class Sfx {
   private out: GainNode | null = null
   private noise: AudioBuffer | null = null
   private engine: { g: GainNode; f: BiquadFilterNode } | null = null
+  private deep: { g: GainNode; o: OscillatorNode; w: GainNode; wo: OscillatorNode } | null = null
   private last: Partial<Record<Ev, number>> = {}
   on = true
 
@@ -38,6 +40,27 @@ export class Sfx {
       src.connect(f).connect(g).connect(this.out)
       src.start()
       this.engine = { g, f }
+      // the drone of a deep well, two low tones a fifth apart, and the edge's whine over them
+      const dg = ctx.createGain()
+      dg.gain.value = 0
+      dg.connect(this.out)
+      const o = ctx.createOscillator()
+      o.frequency.value = 46
+      const o2 = ctx.createOscillator()
+      o2.frequency.value = 69
+      o.connect(dg)
+      o2.connect(dg)
+      o.start()
+      o2.start()
+      const w = ctx.createGain()
+      w.gain.value = 0
+      w.connect(this.out)
+      const wo = ctx.createOscillator()
+      wo.type = 'triangle'
+      wo.frequency.value = 240
+      wo.connect(w)
+      wo.start()
+      this.deep = { g: dg, o, w, wo }
     } catch {
       this.ctx = null
     }
@@ -54,6 +77,16 @@ export class Sfx {
     const t = this.ctx.currentTime
     this.engine.g.gain.setTargetAtTime(0.02 + speed01 * 0.03 + burn * 0.07, t, 0.12)
     this.engine.f.frequency.setTargetAtTime(140 + speed01 * 220 + burn * 900, t, 0.12)
+  }
+
+  /** How deep in a hole's well the comet sits, and how close it rides the edge (0 when it is not). */
+  deepAt(slow: number, edge: number) {
+    if (!this.deep || !this.ctx) return
+    const t = this.ctx.currentTime
+    this.deep.g.gain.setTargetAtTime(slow * slow * 0.16, t, 0.2)
+    this.deep.o.frequency.setTargetAtTime(46 - slow * 10, t, 0.3)
+    this.deep.w.gain.setTargetAtTime(edge > 0 ? 0.012 + edge * 0.03 : 0, t, 0.08)
+    this.deep.wo.frequency.setTargetAtTime(240 + edge * 620, t, 0.1)
   }
 
   stop() {
@@ -108,6 +141,31 @@ export class Sfx {
           this.blip('triangle', f * 2, f * 2, 0.12, 0.02)
           break
         }
+        case 'hot': {
+          const f = 990 * 2 ** (scale[Math.min(scale.length - 1, combo - 1)]! / 12)
+          this.blip('sine', f, f, 0.4, 0.07)
+          this.blip('sine', f * 1.5, f * 1.5, 0.3, 0.04, 0.06)
+          break
+        }
+        case 'skim':
+          this.blip('sine', 523, 523, 0.6, 0.06)
+          this.blip('sine', 784, 784, 0.6, 0.05, 0.09)
+          this.blip('sine', 1046, 1046, 0.8, 0.05, 0.18)
+          this.hiss(1.2, 0.08, 2400, 300, 1.2)
+          break
+        case 'beam':
+          this.blip('triangle', 1760, 1760, 0.07, 0.04)
+          this.blip('sine', 1320, 1320, 0.25, 0.05)
+          break
+        case 'jet':
+          this.hiss(1.1, 0.2, 200, 5200, 2)
+          this.blip('sawtooth', 110, 440, 0.6, 0.03)
+          break
+        case 'warp':
+          this.blip('sine', 180, 1400, 0.55, 0.08)
+          this.hiss(0.9, 0.16, 3600, 200, 1.6)
+          this.blip('sine', 1400, 700, 0.7, 0.05, 0.5)
+          break
         case 'sling':
           this.hiss(0.8, 0.12, 400, 2400, 1.4)
           this.blip('sine', 330, 495, 0.5, 0.07)

@@ -1,6 +1,7 @@
-// Perihelion: a comet loose among planets, suns and black holes. Hold to burn toward the pointer; let the pull
-// of each body bend you round it and fling you on. The closer the pass, the more it is worth, and passes in a
-// run multiply. An arcade game with its own softened pull: none of it is a measurement.
+// Perihelion: a comet loose among planets, suns, pulsars, wormholes and black holes. Hold to burn toward the
+// pointer; let the pull of each body bend you round it and fling you on. The closer the pass, the more it is
+// worth, and passes in a run multiply. Near a hole time drags, and the edge of the dark pays most of all. An
+// arcade game with its own softened pull: none of it is a measurement.
 
 import { useEffect, useRef, useState } from 'react'
 import { Game, blankInput, type Body, type Mote, type Note } from './comet.ts'
@@ -38,6 +39,7 @@ interface Result {
   why: string
   passes: number
   gathered: number
+  rides: number
 }
 
 const ARROWS: Record<string, [number, number]> = {
@@ -108,11 +110,14 @@ export default function Perihelion({ onLeave }: { onLeave: () => void }) {
     let overAt = -1
     let hurt = 0
     let shown: Ui = { score: 0, combo: 1, lives: 3 }
+    let warps = 0
+    const still = matchMedia('(prefers-reduced-motion: reduce)')
 
     const start = () => {
       game = new Game(1 + Math.floor(Math.random() * 1e6))
       cam.x = game.x
       cam.y = game.y
+      warps = 0
       overAt = -1
       noteId = 0
       shown = { score: 0, combo: 1, lives: 3 }
@@ -178,14 +183,23 @@ export default function Perihelion({ onLeave }: { onLeave: () => void }) {
       const base = asp < 1 ? 1500 : 1150
       if (playing) {
         const v = game.speed()
-        const view = base * (1 + Math.min(1, v / 900) * 0.55)
-        const lead = game.fall ? 0 : 0.32
-        const tx = game.x + game.vx * lead
-        const ty = game.y + game.vy * lead
+        const f = game.fall
+        // the view leans in as the comet sinks into a hole's well, and closes on the hole for the last fall
+        let view = base * (1 + Math.min(1, v / 900) * 0.55) * (1 - 0.5 * game.slow)
+        if (f) view = Math.max(320, f.b.r * 16)
+        const lead = f ? 0 : 0.32
+        const tx = f ? f.b.x : game.x + game.vx * lead
+        const ty = f ? f.b.y : game.y + game.vy * lead
         const e = Math.min(1, dt * 3)
+        if (game.warps !== warps) {
+          // out of a wormhole: cut, do not pan across the gap
+          warps = game.warps
+          cam.x = tx
+          cam.y = ty
+        }
         cam.x += (tx - cam.x) * e
         cam.y += (ty - cam.y) * e
-        cam.view += (view - cam.view) * Math.min(1, dt * 1.5)
+        cam.view += (view - cam.view) * Math.min(1, dt * (f ? 2.5 : 1.5))
       } else {
         // the title sits to the left, the home world and its comet to the right
         cam.view = base * 0.8
@@ -204,9 +218,13 @@ export default function Perihelion({ onLeave }: { onLeave: () => void }) {
       }
       hurt = Math.max(game.hitT * 2, hurt - dt * 2)
       game.gather(cam.x, cam.y, cam.view * asp > 2400 ? 2 : 1, near)
+      // the edge of the dark shakes the view a little, more the closer the ride
+      const sk = game.skim
+      const shake = playing && run && sk && !still.matches ? sk.k * sk.k * 5 : 0
+      const view = shake ? { ...cam, x: cam.x + (Math.random() - 0.5) * shake, y: cam.y + (Math.random() - 0.5) * shake } : cam
       if (cw && ch) {
-        field.draw(cw, ch, cam, near.bodies, time, Math.min(1, hurt), run ? dt : 0)
-        overlay.draw(game, cam, near.motes, playing && pointer.seen && !L.paused ? pointer : null, playing && !L.paused, time)
+        field.draw(cw, ch, view, near.bodies, game, time, Math.min(1, hurt), run ? dt : 0)
+        overlay.draw(game, view, near.motes, playing && pointer.seen && !L.paused ? pointer : null, playing && !L.paused, time)
       }
 
       if (fuelRef.current) {
@@ -214,6 +232,7 @@ export default function Perihelion({ onLeave }: { onLeave: () => void }) {
         fuelRef.current.classList.toggle('pf-low', game.fuel < 0.2)
       }
       sfx.engineAt(playing && run ? Math.min(1, game.speed() / 900) : 0, game.burning && run ? 1 : 0)
+      sfx.deepAt(playing && run ? game.slow : 0, playing && run && sk ? sk.k : 0)
       if (game.events.length) {
         if (playing) sfx.play(game.events, game.combo)
         game.events.length = 0
@@ -239,7 +258,7 @@ export default function Perihelion({ onLeave }: { onLeave: () => void }) {
             const record = game.score > was
             if (record) write(HI, String(game.score))
             setBest(Math.max(was, game.score))
-            setResult({ score: game.score, best: Math.max(was, game.score), record, why: game.why, passes: game.passes, gathered: game.gathered })
+            setResult({ score: game.score, best: Math.max(was, game.score), record, why: game.why, passes: game.passes, gathered: game.gathered, rides: game.rides })
             setUi({ score: game.score, combo: 1, lives: 0 })
             setPhase('over')
           }
@@ -329,7 +348,9 @@ export default function Perihelion({ onLeave }: { onLeave: () => void }) {
       {phase === 'menu' && (
         <section className="pf-menu" aria-labelledby="pf-title">
           <h1 id="pf-title">Perihelion</h1>
-          <p className="pf-lede">A comet loose among worlds, suns and black holes. Fall close, let the pull fling you on, and gather the light on the way.</p>
+          <p className="pf-lede">
+            A comet loose among worlds, suns, pulsars and black holes. Fall close, let the pull fling you on, ride the edge of the dark, and gather the light on the way.
+          </p>
           <div className="pf-go">
             <button type="button" className="pf-b pf-b-main" onClick={() => api.current.start()} autoFocus>
               Fly <kbd>Enter</kbd>
@@ -345,6 +366,8 @@ export default function Perihelion({ onLeave }: { onLeave: () => void }) {
             <dd>burn that way</dd>
             <dt>The gold dots</dt>
             <dd>where you coast if you let go</dd>
+            <dt>A black hole</dt>
+            <dd>skim just outside its edge for the most points</dd>
             <dt>P, N, Esc</dt>
             <dd>pause, sound, leave</dd>
           </dl>
@@ -416,7 +439,8 @@ export default function Perihelion({ onLeave }: { onLeave: () => void }) {
           <p className="pf-final">{result.score.toLocaleString()}</p>
           <p className="pf-sum">
             {result.record ? 'A new best. ' : `Best ${result.best.toLocaleString()}. `}
-            {result.passes} {result.passes === 1 ? 'slingshot' : 'slingshots'}, {result.gathered} {result.gathered === 1 ? 'light' : 'lights'} gathered.
+            {result.passes} {result.passes === 1 ? 'slingshot' : 'slingshots'}, {result.gathered} {result.gathered === 1 ? 'light' : 'lights'} gathered
+            {result.rides > 0 && `, ${result.rides} ${result.rides === 1 ? 'ride' : 'rides'} on the edge`}.
           </p>
           <div className="pf-go">
             <button type="button" className="pf-b pf-b-main" onClick={() => api.current.start()} autoFocus>

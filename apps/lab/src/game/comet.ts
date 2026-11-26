@@ -1,9 +1,11 @@
-// Perihelion: a comet loose in a field of planets, suns and black holes. Their pull bends its path; a short
-// burn at the right moment slings it round one and on to the next. Light lies in rings round the bodies and
-// in loose streams between them. An arcade game with its own softened pull: none of it is a measurement.
+// Perihelion: a comet loose in a field of planets, suns, pulsars, wormholes and black holes. Their pull bends
+// its path; a short burn at the right moment slings it round one and on to the next. Light lies in rings round
+// the bodies and in loose streams between them, and the hottest of it rides in the black holes' discs. Near a
+// hole time drags, the comet stretches toward the dark, and riding the edge just outside the horizon pays more
+// the closer you dare. An arcade game with its own softened pull: none of it is a measurement.
 
-export type Kind = 'planet' | 'star' | 'hole'
-export type Ev = 'mote' | 'sling' | 'graze' | 'hit' | 'fall' | 'start' | 'over'
+export type Kind = 'planet' | 'star' | 'hole' | 'pulsar' | 'worm'
+export type Ev = 'mote' | 'hot' | 'sling' | 'graze' | 'skim' | 'beam' | 'jet' | 'warp' | 'hit' | 'fall' | 'start' | 'over'
 
 export interface Body {
   id: number
@@ -18,6 +20,12 @@ export interface Body {
   /** A ring round a planet, 0 for none. */
   ring: number
   tilt: number
+  /** A hole's jets or a pulsar's beams: 0 for none. */
+  beam: number
+  /** How fast the beams turn (a pulsar) or nod (a hole's jets), radians a second. */
+  spin: number
+  /** Where a wormhole lets out, as an offset from its mouth. */
+  to: [number, number] | null
 }
 
 export interface Mote {
@@ -25,6 +33,8 @@ export interface Mote {
   x: number
   y: number
   ph: number
+  /** Light caught in a hole's disc: it circles, and it is worth more. */
+  orb?: { cx: number; cy: number; R: number; w: number; a0: number }
 }
 
 export interface Spark {
@@ -64,7 +74,23 @@ const DRAIN = 0.32
 const REFILL = 0.05
 const FAST = 820
 const COMET = 7
-const HOME: Body = { id: 0, x: 0, y: 0, r: 74, mu: 1150 * 74 * 74, kind: 'planet', hue: 0.08, ring: 1, tilt: 0.42 }
+/** How long the last fall past a horizon takes, in the slowed time there. */
+export const FALL = 1.2
+const HOME: Body = { id: 0, x: 0, y: 0, r: 74, mu: 1150 * 74 * 74, kind: 'planet', hue: 0.08, ring: 1, tilt: 0.42, beam: 0, spin: 0, to: null }
+/** The edge of the dark: the horizon, and how far out a ride along it still counts, in hole radii. */
+export const HORIZON = 1.08
+const EDGE = 2.4
+/** The few cells round home that always hold one of the rarer bodies, so a run meets them early. */
+const SHOWN: [number, number][] = [
+  [1, 1],
+  [-2, 1],
+  [1, -2],
+  [-2, -2],
+  [2, 0],
+  [-3, 0],
+  [0, 2],
+  [0, -3],
+]
 
 /** A fixed hash of three integers to [0, 1). */
 export const hash = (a: number, b: number, c = 0) => {
@@ -127,6 +153,19 @@ export class Game {
   /** Seconds since the comet last took light, for the gold flash on the head. */
   glow = 0
   hitT = 0
+  /** How deep in a hole's well the comet sits, 0 clear to 1 at the horizon. Time runs slow there. */
+  slow = 0
+  /** The nearest hole and how hard its tide stretches the comet toward it, 0 to 1. */
+  tide: { b: Body | null; k: number } = { b: null, k: 0 }
+  /** A ride along a hole's edge in progress: points pile up and are banked on the way out. */
+  skim: { b: Body; pts: number; t: number; k: number } | null = null
+  rides = 0
+  warps = 0
+  private beamSide = new Map<number, number>()
+  private beamCool = new Map<number, number>()
+  private inJet = 0
+  private warpT = 0
+  private told = new Set<string>()
   private noteId = 0
   private cells = new Map<string, Cell>()
   private taken = new Set<string>()
@@ -159,6 +198,17 @@ export class Game {
     return Math.hypot(this.vx, this.vy)
   }
 
+  /** Where a body's beams point now: a hole's jets stand across its disc and nod; a pulsar's sweep round. */
+  beamAt(b: Body) {
+    return b.kind === 'hole' ? b.tilt + Math.PI / 2 + 0.38 * Math.sin(this.time * b.spin) : b.tilt + this.time * b.spin
+  }
+
+  private once(key: string, text: string) {
+    if (this.told.has(key)) return
+    this.told.add(key)
+    this.note(text)
+  }
+
   /** The cell at (i, j), made the first time it is asked for. */
   cell(i: number, j: number): Cell {
     const key = `${i},${j}`
@@ -173,23 +223,58 @@ export class Game {
       this.ringOf(c, HOME, 14, 2.5, key, 0)
     } else {
       const far = Math.hypot(x0 + CELL / 2, y0 + CELL / 2)
-      const n = R(1) < 0.18 ? 0 : R(2) < 0.55 ? 1 : 2
+      const at = Math.floor(hash(this.seed, 5) * SHOWN.length)
+      const show = (o: number) => SHOWN[(at + o) % SHOWN.length]!.join() === key
+      const forced: Kind | null = show(0) || show(4) ? 'hole' : show(2) ? 'pulsar' : show(5) ? 'worm' : null
+      const n = forced ? Math.max(1, R(2) < 0.55 ? 1 : 2) : R(1) < 0.18 ? 0 : R(2) < 0.55 ? 1 : 2
       for (let k = 0; k < n; k++) {
         const x = x0 + 330 + R(10 + k) * (CELL - 660)
         const y = y0 + 330 + R(20 + k) * (CELL - 660)
         if (Math.hypot(x, y) < 1500) continue
         const roll = R(30 + k)
-        const holeOdds = Math.min(0.26, 0.05 + far / 60000)
-        const kind: Kind = roll < holeOdds ? 'hole' : roll < holeOdds + 0.17 ? 'star' : 'planet'
-        const r = kind === 'hole' ? 24 + R(40 + k) * 14 : kind === 'star' ? 66 + R(40 + k) * 46 : 38 + R(40 + k) * 70
-        if (c.bodies.some(b => Math.hypot(b.x - x, b.y - y) < (b.r + r) * 3.6)) continue
-        const mu = kind === 'hole' ? 7600 * r * r : kind === 'star' ? 1350 * r * r : 1150 * r * r
+        const odds: [Kind, number][] = [
+          ['hole', Math.min(0.3, 0.08 + far / 45000)],
+          ['pulsar', 0.07],
+          ['worm', far > 2500 ? 0.06 : 0],
+          ['star', 0.17],
+        ]
+        let kind: Kind = 'planet'
+        let sum = 0
+        for (const [kk, p] of odds) {
+          sum += p
+          if (roll < sum) {
+            kind = kk
+            break
+          }
+        }
+        if (k === 0 && forced) kind = forced
+        const u = R(40 + k)
+        const r = { hole: 24 + u * 14, star: 66 + u * 46, planet: 38 + u * 70, pulsar: 13 + u * 5, worm: 42 + u * 16 }[kind]
+        if (c.bodies.some(b => Math.hypot(b.x - x, b.y - y) < (b.r + r) * 3.6 + (b.kind === 'pulsar' || kind === 'pulsar' ? 260 : 0))) continue
+        const mu = { hole: 7600, star: 1350, planet: 1150, pulsar: 15000, worm: 500 }[kind] * r * r
         const hue = kind === 'planet' ? (R(50 + k) < 0.62 ? R(51 + k) * 0.3 : 0.55 + R(52 + k) * 0.45) : 1
-        const b: Body = { id: 1 + Math.floor(hash(i, j, k + 99) * 2 ** 31), x, y, r, mu, kind, hue, ring: 0, tilt: R(60 + k) * Math.PI }
+        const b: Body = { id: 1 + ((i + 4096) * 8192 + (j + 4096)) * 4 + k, x, y, r, mu, kind, hue, ring: 0, tilt: R(60 + k) * Math.PI, beam: 0, spin: 0, to: null }
         if (kind === 'planet' && R(61 + k) < 0.34) b.ring = 1
+        if (kind === 'hole' && (R(62 + k) < 0.5 || forced === 'hole')) {
+          b.beam = 1
+          b.spin = 0.3 + R(63 + k) * 0.35
+        }
+        if (kind === 'pulsar') {
+          b.beam = 1
+          b.spin = (R(63 + k) < 0.5 ? -1 : 1) * (0.9 + R(64 + k) * 0.8)
+        }
+        if (kind === 'worm') {
+          const a = R(65 + k) * Math.PI * 2
+          const l = 4200 + R(66 + k) * 3200
+          b.to = [Math.cos(a) * l, Math.sin(a) * l]
+        }
         c.bodies.push(b)
-        // light on the orbits: round most planets, and closer in round the holes, where it is worth the risk
-        if (kind === 'hole') this.ringOf(c, b, 12, 4.2, key, k)
+        // light on the orbits: round most planets, closer in round the holes, and hottest of all in their discs
+        if (kind === 'hole') {
+          this.ringOf(c, b, 12, 4.2, key, k)
+          this.hotOf(c, b, key, k)
+        } else if (kind === 'pulsar') this.ringOf(c, b, 8, 5.5, key, k)
+        else if (kind === 'worm') this.ringOf(c, b, 8, 2.2, key, k)
         else if (R(70 + k) < 0.7) this.ringOf(c, b, 10 + Math.floor(R(71 + k) * 6), 2.1 + R(72 + k) * 0.7, key, k)
       }
       // a loose stream of light across the cell
@@ -219,6 +304,17 @@ export class Game {
     }
   }
 
+  /** Light caught in a hole's disc, circling just outside the edge of the dark. */
+  private hotOf(c: Cell, b: Body, key: string, tag: number) {
+    const n = 5
+    const R = b.r * (1.65 + hash(b.id, 7) * 0.3)
+    const w = (hash(b.id, 8) < 0.5 ? -1 : 1) * (1.5 + hash(b.id, 9) * 0.8)
+    for (let m = 0; m < n; m++) {
+      const a0 = (m / n) * Math.PI * 2
+      c.motes.push({ id: `${key}:h${tag}:${m}`, x: b.x + Math.cos(a0) * R, y: b.y + Math.sin(a0) * R, ph: a0, orb: { cx: b.x, cy: b.y, R, w, a0 } })
+    }
+  }
+
   /** Bodies and light within `reach` cells of a point. */
   gather(x: number, y: number, reach: number, out: { bodies: Body[]; motes: Mote[] }) {
     const ci = Math.floor(x / CELL)
@@ -229,7 +325,16 @@ export class Game {
       for (let j = cj - reach; j <= cj + reach; j++) {
         const c = this.cell(i, j)
         for (const b of c.bodies) out.bodies.push(b)
-        for (const m of c.motes) if (!this.taken.has(m.id)) out.motes.push(m)
+        for (const m of c.motes) {
+          if (this.taken.has(m.id)) continue
+          const o = m.orb
+          if (o) {
+            const a = o.a0 + o.w * this.time
+            m.x = o.cx + Math.cos(a) * o.R
+            m.y = o.cy + Math.sin(a) * o.R
+          }
+          out.motes.push(m)
+        }
       }
     return out
   }
@@ -277,25 +382,36 @@ export class Game {
       out[s * 2 + 1] = y
       for (const b of bodies) {
         const d = Math.hypot(b.x - x, b.y - y)
-        if (d < b.r + COMET) return { n: s + 1, end: b.kind }
+        const lim = b.kind === 'hole' ? b.r * HORIZON : b.kind === 'worm' ? b.r * 0.7 : b.r + COMET
+        if (d < lim) return { n: s + 1, end: b.kind }
       }
     }
     return { n: steps, end: null }
   }
 
-  step(dt: number, inp: Input) {
+  step(dt0: number, inp: Input) {
+    // deep in a hole's well time drags, and the whole world with it, so the edge stays in hand
+    const dt = dt0 * (1 - 0.55 * this.slow)
     this.time += dt
+    this.warpT = Math.max(0, this.warpT - dt)
     this.glow += dt
     this.hitT = Math.max(0, this.hitT - dt)
     this.inv = Math.max(0, this.inv - dt)
     this.sparkStep(dt)
     for (const p of this.pops) p.t += dt
     this.pops = this.pops.filter(p => p.t < 1.2)
-    if (this.over) return
-    if (this.fall) return this.falling(dt)
+    if (this.over) {
+      this.slow = Math.max(0, this.slow - dt0 * 1.5)
+      return
+    }
+    if (this.fall) {
+      this.slow += (1 - this.slow) * Math.min(1, dt0 * 4)
+      return this.falling(dt)
+    }
 
     const bodies = this.bodies()
     const a = this.accel(this.x, this.y, bodies, [0, 0])
+    if (!this.demo) this.jets(bodies, a)
     this.burning = inp.burn && this.fuel > 0.005 && !this.demo
     if (this.burning) {
       a[0] += inp.dir[0] * THRUST
@@ -332,9 +448,12 @@ export class Game {
       if (this.trail.length > 110) this.trail.shift()
     }
 
+    this.edge(bodies, dt, dt0)
     if (!this.demo) {
       this.touch(bodies)
+      if (this.fall || this.over) return
       this.passes2(bodies)
+      this.beams(bodies)
       this.take()
       if (this.comboT > 0) {
         this.comboT -= dt
@@ -349,12 +468,19 @@ export class Game {
       const dy = this.y - b.y
       const d = Math.hypot(dx, dy)
       if (b.kind === 'hole') {
-        if (d < b.r * 1.08) {
+        if (d < b.r * HORIZON) {
+          const lost = this.skim && this.skim.pts > 200
+          this.skim = null
           this.fall = { b, t: 0, x0: this.x, y0: this.y }
           this.events.push('fall')
-          this.note('Lost past the horizon.')
+          this.note(lost ? 'Lost past the horizon, and the ride with it.' : 'Lost past the horizon.')
           this.combo = 1
+          return
         }
+        continue
+      }
+      if (b.kind === 'worm') {
+        if (d < b.r * 0.7 && this.warpT <= 0) return this.warp(b)
         continue
       }
       if (d > b.r + COMET || this.inv > 0) continue
@@ -380,32 +506,45 @@ export class Game {
         const v = 60 + Math.random() * 200
         this.spark(this.x, this.y, nx * 80 + Math.cos(t) * v, ny * 80 + Math.sin(t) * v, 0.5 + Math.random() * 0.6, b.kind === 'star' ? 2 : 0, 2)
       }
-      if (this.lives <= 0) this.end(b.kind === 'star' ? 'Burned up in a sun.' : 'The comet broke apart.')
-      else this.note(b.kind === 'star' ? 'Scorched. Keep clear of the suns.' : 'A glancing blow.')
+      if (this.lives <= 0) this.end(b.kind === 'star' ? 'Burned up in a sun.' : b.kind === 'pulsar' ? 'Shattered on a pulsar.' : 'The comet broke apart.')
+      else this.note(b.kind === 'star' ? 'Scorched. Keep clear of the suns.' : b.kind === 'pulsar' ? 'Struck the pulsar. It is small, and very hard.' : 'A glancing blow.')
     }
   }
 
   /** A close pass round a body, judged as the comet climbs back out. */
   private passes2(bodies: Body[]) {
     for (const b of bodies) {
+      if (b.kind === 'worm') continue
       const d = Math.hypot(this.x - b.x, this.y - b.y)
-      const inner = b.kind === 'hole' ? b.r * 5 : b.r * 2.6
+      const inner = b.kind === 'hole' ? b.r * 5 : b.kind === 'pulsar' ? b.r * 7 : b.r * 2.6
       const min = this.near.get(b.id)
       if (d < inner) {
         this.near.set(b.id, min === undefined ? d : Math.min(min, d))
       } else if (min !== undefined && d > inner * 1.15) {
         this.near.delete(b.id)
-        const floor = b.kind === 'hole' ? b.r * 1.1 : b.r + COMET
+        const floor = b.kind === 'hole' ? b.r * HORIZON : b.r + COMET
         const close = Math.max(0, Math.min(1, 1 - (min - floor) / (inner - floor)))
         if (close < 0.08) continue
-        const base = b.kind === 'hole' ? 160 : b.kind === 'star' ? 90 : 60
+        const base = { hole: 160, pulsar: 130, star: 90, planet: 60, worm: 0 }[b.kind]
         const pts = Math.round(base * (1 + close * 3)) * this.combo
         this.score += pts
         this.passes++
         const graze = close > 0.72
         this.pops.push({ x: this.x, y: this.y, text: `+${pts}`, t: 0, gold: true })
         this.note(
-          b.kind === 'hole' ? (graze ? 'A hair from the dark.' : 'Round the black hole.') : graze ? 'A grazing slingshot.' : b.kind === 'star' ? 'Round the sun.' : 'Slingshot.',
+          b.kind === 'hole'
+            ? graze
+              ? 'A hair from the dark.'
+              : 'Round the black hole.'
+            : b.kind === 'pulsar'
+              ? graze
+                ? 'Close enough to hear it tick.'
+                : 'Round the pulsar.'
+              : graze
+                ? 'A grazing slingshot.'
+                : b.kind === 'star'
+                  ? 'Round the sun.'
+                  : 'Slingshot.',
         )
         this.combo = Math.min(8, this.combo + 1)
         this.comboT = 8
@@ -418,16 +557,17 @@ export class Game {
   private take() {
     const out = this.gather(this.x, this.y, 1, { bodies: [], motes: [] })
     for (const m of out.motes) {
-      if (Math.hypot(m.x - this.x, m.y - this.y) > 26) continue
+      if (Math.hypot(m.x - this.x, m.y - this.y) > (m.orb ? 30 : 26)) continue
       this.taken.add(m.id)
-      const pts = 10 * this.combo
+      const pts = (m.orb ? 60 : 10) * this.combo
       this.score += pts
       this.gathered++
       this.glow = 0
-      this.fuel = Math.min(1, this.fuel + 0.06)
+      this.fuel = Math.min(1, this.fuel + (m.orb ? 0.12 : 0.06))
       this.comboT = Math.max(this.comboT, 5)
-      this.pops.push({ x: m.x, y: m.y, text: `+${pts}`, t: 0, gold: false })
-      this.events.push('mote')
+      this.pops.push({ x: m.x, y: m.y, text: `+${pts}`, t: 0, gold: !!m.orb })
+      this.events.push(m.orb ? 'hot' : 'mote')
+      if (m.orb) this.once('hot', 'Light from the disc. It burns brighter this close.')
       for (let i = 0; i < 10; i++) {
         const t = Math.random() * Math.PI * 2
         const v = 40 + Math.random() * 90
@@ -439,8 +579,10 @@ export class Game {
   private falling(dt: number) {
     const f = this.fall!
     f.t += dt
+    this.tide.b = f.b
+    this.tide.k = 1
     // drawn in on a tightening spiral, stretched thin along the way
-    const k = Math.min(1, f.t / 1.4)
+    const k = Math.min(1, f.t / FALL)
     const a0 = Math.atan2(f.y0 - f.b.y, f.x0 - f.b.x)
     const r0 = Math.hypot(f.x0 - f.b.x, f.y0 - f.b.y)
     const a = a0 + k * k * 5
@@ -451,6 +593,174 @@ export class Game {
     if (this.trail.length > 110) this.trail.shift()
     if (Math.random() < dt * 40) this.spark(this.x, this.y, -Math.sin(a) * 200, Math.cos(a) * 200, 0.4, 2, 1.4)
     if (k >= 1) this.end('Lost past the horizon.', false)
+  }
+
+  /**
+   * The edge of the dark. Near a hole time slows and the tide stretches the comet; between the horizon and a
+   * little over twice the hole's size, a ride piles up points, faster the closer it runs, banked on the way out.
+   */
+  private edge(bodies: Body[], dt: number, dt0: number) {
+    let best: Body | null = null
+    let bd = Infinity
+    for (const b of bodies) {
+      if (b.kind !== 'hole') continue
+      const d = Math.hypot(this.x - b.x, this.y - b.y) / b.r
+      if (d < bd) {
+        bd = d
+        best = b
+      }
+    }
+    const deep = best ? Math.max(0, Math.min(1, 1 - (bd - HORIZON) / (4 - HORIZON))) ** 1.4 : 0
+    this.slow += (deep - this.slow) * Math.min(1, dt0 * 5)
+    this.tide.b = best && bd < 6 ? best : null
+    this.tide.k = best ? Math.max(0, Math.min(1, 1 - (bd - 1) / 3)) ** 2 : 0
+    if (this.demo) return
+    if (this.slow > 0.35) this.once('slow', 'Time runs slow this close to the dark.')
+    if (best && bd < EDGE) {
+      const close = 1 - (bd - HORIZON) / (EDGE - HORIZON)
+      if (this.skim && this.skim.b !== best) this.bank()
+      if (!this.skim) {
+        this.skim = { b: best, pts: 0, t: 0, k: 0 }
+        this.once('edge', 'Ride the edge. Do not touch it.')
+      }
+      this.skim.t += dt
+      this.skim.k = close
+      this.skim.pts += dt * 540 * close * close * this.combo
+      this.comboT = Math.max(this.comboT, 3)
+      // the comet sheds itself into the disc as it goes
+      if (Math.random() < dt * 60 * close) {
+        const dx = best.x - this.x
+        const dy = best.y - this.y
+        const l = Math.hypot(dx, dy)
+        const v = 90 + Math.random() * 120
+        this.spark(this.x, this.y, this.vx * 0.6 + (dx / l) * v, this.vy * 0.6 + (dy / l) * v, 0.5 + Math.random() * 0.4, 2, 1.3)
+      }
+    } else if (this.skim && bd > EDGE + 0.2) this.bank()
+  }
+
+  private bank() {
+    const s = this.skim
+    if (!s) return
+    this.skim = null
+    const pts = Math.round(s.pts)
+    if (pts < 15) return
+    this.score += pts
+    this.rides++
+    this.combo = Math.min(8, this.combo + 1)
+    this.comboT = 8
+    this.fuel = Math.min(1, this.fuel + 0.22)
+    this.pops.push({ x: this.x, y: this.y, text: `+${pts}`, t: 0, gold: true })
+    this.note(s.t > 2.2 ? 'A long ride on the edge of the dark.' : pts > 400 ? 'Rode the edge.' : 'Along the edge.')
+    this.events.push('skim')
+  }
+
+  /** A hole's jets throw anything caught in them out along the beam. */
+  private jets(bodies: Body[], a: [number, number]) {
+    let inside = 0
+    for (const b of bodies) {
+      if (b.kind !== 'hole' || !b.beam) continue
+      const A = this.beamAt(b)
+      const ux = Math.cos(A)
+      const uy = Math.sin(A)
+      const px = this.x - b.x
+      const py = this.y - b.y
+      const along = px * ux + py * uy
+      const L = Math.abs(along)
+      const perp = Math.abs(px * uy - py * ux)
+      if (L < b.r * 1.6 || L > b.r * 12 || perp > b.r * 0.4 + L * 0.09) continue
+      const s = Math.sign(along)
+      const k = 0.35 + 0.65 * (1 - L / (b.r * 12))
+      a[0] += ux * s * 3000 * k
+      a[1] += uy * s * 3000 * k
+      inside = b.id
+      if (this.inJet !== b.id) {
+        const pts = 220 * this.combo
+        this.score += pts
+        this.combo = Math.min(8, this.combo + 1)
+        this.comboT = 8
+        this.pops.push({ x: this.x, y: this.y, text: `+${pts}`, t: 0, gold: true })
+        this.note('Flung down the jet.')
+        this.events.push('jet')
+      }
+      if (Math.random() < 0.5) this.spark(this.x, this.y, ux * s * 500, uy * s * 500, 0.4, 0, 1.5)
+    }
+    this.inJet = inside
+  }
+
+  /** A pulsar's two beams sweep round; each time one crosses the comet it leaves light and fuel behind. */
+  private beams(bodies: Body[]) {
+    for (const b of bodies) {
+      if (b.kind !== 'pulsar') continue
+      const px = this.x - b.x
+      const py = this.y - b.y
+      const d = Math.hypot(px, py)
+      const reach = b.r * 70
+      if (d > reach || d < b.r * 2) {
+        this.beamSide.delete(b.id)
+        continue
+      }
+      // which side of the beam's line the comet sits; it flips each time either beam goes by
+      const side = Math.sin(Math.atan2(py, px) - this.beamAt(b))
+      const prev = this.beamSide.get(b.id)
+      this.beamSide.set(b.id, side)
+      if (prev === undefined || Math.sign(prev) === Math.sign(side) || Math.abs(side - prev) > 1) continue
+      if ((this.beamCool.get(b.id) ?? -9) > this.time - 0.4) continue
+      this.beamCool.set(b.id, this.time)
+      const pts = Math.round(30 + 170 * (1 - d / reach)) * this.combo
+      this.score += pts
+      this.fuel = Math.min(1, this.fuel + 0.16)
+      this.comboT = Math.max(this.comboT, 5)
+      this.glow = 0
+      this.pops.push({ x: this.x, y: this.y, text: `+${pts}`, t: 0, gold: false })
+      this.events.push('beam')
+      this.once(`beam`, 'Caught in the pulsar\'s beam.')
+      for (let i = 0; i < 8; i++) {
+        const t = Math.random() * Math.PI * 2
+        const v = 60 + Math.random() * 120
+        this.spark(this.x, this.y, Math.cos(t) * v, Math.sin(t) * v, 0.35 + Math.random() * 0.3, 0, 1.3)
+      }
+    }
+  }
+
+  /** Into one mouth of a wormhole and out of the other, far off, going just as fast. */
+  private warp(b: Body) {
+    const burst = (x: number, y: number) => {
+      for (let i = 0; i < 30; i++) {
+        const t = Math.random() * Math.PI * 2
+        const v = 80 + Math.random() * 260
+        this.spark(x, y, Math.cos(t) * v, Math.sin(t) * v, 0.5 + Math.random() * 0.6, 0, 1.8)
+      }
+    }
+    burst(this.x, this.y)
+    let tx = b.x + b.to![0]
+    let ty = b.y + b.to![1]
+    // come out clear of anything waiting there
+    const out = { bodies: [] as Body[], motes: [] as Mote[] }
+    for (let t = 0; t < 12; t++) {
+      this.gather(tx, ty, 1, out)
+      if (!out.bodies.some(o => Math.hypot(o.x - tx, o.y - ty) < o.r * 5 + 160)) break
+      tx += 430
+      ty += 270
+    }
+    this.x = tx
+    this.y = ty
+    this.trail = []
+    this.warps++
+    this.warpT = 1.2
+    this.inv = Math.max(this.inv, 0.8)
+    this.aroundKey = ''
+    this.near.clear()
+    this.beamSide.clear()
+    this.skim = null
+    const pts = 300 * this.combo
+    this.score += pts
+    this.combo = Math.min(8, this.combo + 1)
+    this.comboT = 8
+    this.fuel = Math.min(1, this.fuel + 0.3)
+    this.pops.push({ x: tx, y: ty, text: `+${pts}`, t: 0, gold: true })
+    this.note(this.warps === 1 ? 'Through the wormhole, and out somewhere else.' : 'Through the wormhole.')
+    this.events.push('warp')
+    burst(tx, ty)
   }
 
   private end(why: string, say = true) {
