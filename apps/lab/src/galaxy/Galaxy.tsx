@@ -12,7 +12,6 @@ import { SpacetimeRenderer, kerrGeometry } from '../lib/spacetime.ts'
 import { duration, length, sci } from '../lib/format.ts'
 import { GalaxyRenderer, type Body, type Other, type Shape, type View } from './render.ts'
 import Motion from './Motion.tsx'
-import { JetRenderer } from './ship.ts'
 import './galaxy.css'
 
 type Mode = 'fly' | 'map' | 'trip' | 'system' | 'hole' | 'fall' | 'jump' | 'motion'
@@ -253,8 +252,6 @@ export default function Galaxy({ onLeave }: { onLeave: () => void }) {
   const ship = useRef({ world: first.world, fwd: first.fwd, up: first.up, eta: 0, thr: 0, thrGoal: 0, boost: 0, tau: 0, t: 0 })
   // the chase camera trails the ship's heading; bank and fov follow the turn and the speed
   const cam = useRef({ fwd: first.fwd, up: first.up, bank: 0, fovK: 0, prevFwd: first.fwd, show: 1 })
-  const jetCanvas = useRef<HTMLCanvasElement>(null)
-  const jet = useRef<JetRenderer | null>(null)
   const homeRef = useRef<GalaxyInfo | null>(null)
   const gals = useRef<GalaxyInfo[]>([])
   const keys = useRef(new Set<string>())
@@ -342,22 +339,7 @@ export default function Galaxy({ onLeave }: { onLeave: () => void }) {
     }
     // the renderer is made once; a new home galaxy only changes its shape
   }, [hasHome])
-  useEffect(() => {
-    if (!jetCanvas.current) return
-    let j: JetRenderer
-    try {
-      j = new JetRenderer(jetCanvas.current)
-    } catch {
-      // without its own context the sky still flies; the ship is only left out
-      return
-    }
-    jet.current = j
-    return () => {
-      j.dispose()
-      if (jet.current === j) jet.current = null
-    }
-  }, [])
-  if (import.meta.env.DEV) (globalThis as Record<string, unknown>).__galaxy = { rt, jet, ship, lastView, sector, st, clock, homeRef, gals }
+  if (import.meta.env.DEV) (globalThis as Record<string, unknown>).__galaxy = { rt, ship, lastView, sector, st, clock, homeRef, gals }
 
   useEffect(() => {
     if (!holeOn || !holeCanvas.current) return
@@ -743,30 +725,6 @@ export default function Galaxy({ onLeave }: { onLeave: () => void }) {
       return
     }
     r.governor.tick(Math.max(dt * 1000, performance.now() - t0))
-
-    // the ship, over the sky
-    const j = jet.current
-    if (j) {
-      const c = cam.current
-      const m = 1 - ease(mapK.current)
-      j.render({
-        w: S.size.w,
-        h: S.size.h,
-        dpr,
-        fov: view.fov,
-        camFwd: c.fwd,
-        camUp: c.up,
-        shipFwd: s.fwd,
-        shipUp: s.up,
-        bank: c.bank,
-        thr: S.mode === 'trip' ? vis : Math.max(s.thr, vis),
-        boost: s.boost,
-        show: c.show * m,
-        dt,
-        time: clock.current,
-        still,
-      })
-    }
 
     // labels over the picture
     const tg = S.target
@@ -1264,7 +1222,6 @@ export default function Galaxy({ onLeave }: { onLeave: () => void }) {
         onWheel={onWheel}
       >
         <canvas ref={canvas} hidden={holeOn} />
-        <canvas ref={jetCanvas} className="gy-jet" hidden={holeOn} aria-hidden />
         {holeOn && <canvas ref={holeCanvas} />}
         <div className="gy-mark" ref={marker} aria-hidden>
           <span>{target?.name}</span>
@@ -1296,7 +1253,7 @@ export default function Galaxy({ onLeave }: { onLeave: () => void }) {
       </div>
 
       <a className="gy-b gy-fly" href="#/fly" onClick={save}>
-        Fly a fighter
+        Play Perihelion
       </a>
       <button type="button" className="gy-b gy-leave" onClick={() => (save(), onLeave())} title="All labs  Esc">
         All labs
