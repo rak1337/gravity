@@ -8,7 +8,7 @@ import { css, type Rgb } from '../glyphs.ts'
 import { GLYPHS } from '../glyphs.ts'
 import { fit, reducedMotion, useFrame, useSize } from '../lib/hooks.ts'
 import { INKS } from './inks.ts'
-import { COLD, DUSK, PRINT, inkHalo, inkOrb, inkSpark } from '../lib/ink2d.ts'
+import { COLD, DUSK, FIRE, PRINT, inkHalo, inkOrb, inkSpark } from '../lib/ink2d.ts'
 import { EDGES, WORLDS } from './worlds.ts'
 
 const TAU = Math.PI * 2
@@ -65,6 +65,8 @@ const CENTRE: readonly [number, number] = [0.05, 0.02]
 const FILM: readonly [number, number] = [0.86, 0.9]
 /** Perihelion, the comet game, out at the lower left corner. */
 const GAME: readonly [number, number] = [-0.88, 0.94]
+/** How we move, the zoom from the turning Earth to the expansion, up toward the top right. */
+const MOVE: readonly [number, number] = [0.46, -0.84]
 
 interface Placed {
   x: number
@@ -72,7 +74,7 @@ interface Placed {
   r: number
 }
 
-/** Every lab's place in pixels, then space's, the film's and the game's. */
+/** Every lab's place in pixels, then space's, the film's, the game's and the zoom's. */
 function place(w: number, h: number, top: number, foot: number): Placed[] {
   const portrait = h > w * 1.1
   const r = Math.max(22, Math.min(46, Math.min(w, h) * 0.052))
@@ -83,7 +85,7 @@ function place(w: number, h: number, top: number, foot: number): Placed[] {
     const [u, v] = portrait ? [y, x] : [x, y]
     return { x: w / 2 + u * ax, y: top + fh / 2 + v * ay, r: r * k }
   }
-  return [...WORLDS.map((wd) => at(SPOT[wd.id] ?? [0, 0])), at(CENTRE, 1.35), at(FILM, 1.05), at(GAME, 1.05)]
+  return [...WORLDS.map((wd) => at(SPOT[wd.id] ?? [0, 0])), at(CENTRE, 1.35), at(FILM, 1.05), at(GAME, 1.05), at(MOVE, 1.05)]
 }
 
 export function Index({ onEnter }: { onEnter: (id: string, x: number, y: number) => void }) {
@@ -306,6 +308,16 @@ export function Index({ onEnter }: { onEnter: (id: string, x: number, y: number)
       const appear = Math.max(0, Math.min(1, (age - 0.8) / 1.1))
       if (appear > 0) comet(g, gx, gy, gn.r * (0.6 + 0.4 * (1 - (1 - appear) ** 3)) * (hover === gi ? 1.08 : 1), still ? 1.3 : t, appear, hover === gi)
     }
+
+    const mi = WORLDS.length + 3
+    const mn = nodes[mi]
+    if (mn) {
+      const [mx, my] = live(mi, t)
+      const me = nodesRef.current[mi]
+      if (me) me.style.transform = `translate(${mx}px, ${my}px)`
+      const appear = Math.max(0, Math.min(1, (age - 1.1) / 1.1))
+      if (appear > 0) helix(g, mx, my, mn.r * (0.6 + 0.4 * (1 - (1 - appear) ** 3)) * (hover === mi ? 1.08 : 1), still ? 1.3 : t, appear, hover === mi)
+    }
   }, size.w > 0)
 
   const enter = (i: number) => {
@@ -407,6 +419,22 @@ export function Index({ onEnter }: { onEnter: (id: string, x: number, y: number)
         >
           <span className="gx-node-name">Play Perihelion</span>
         </a>
+        <a
+          href="#/move"
+          onClick={(e) => through(e, 'move')}
+          ref={(el) => {
+            nodesRef.current[WORLDS.length + 3] = el
+          }}
+          className="gx-node gx-node-film"
+          aria-label="How we move: one zoom from you on the turning Earth out to the expanding universe, in one to four dimensions"
+          style={{ '--r': `${nodes[WORLDS.length + 3]?.r ?? 32}px`, '--i': 3 } as React.CSSProperties}
+          onPointerEnter={() => setHover(WORLDS.length + 3)}
+          onPointerLeave={() => setHover(null)}
+          onFocus={() => setHover(WORLDS.length + 3)}
+          onBlur={() => setHover(null)}
+        >
+          <span className="gx-node-name">How we move</span>
+        </a>
       </nav>
       <button type="button" className="gx-index-pick" onClick={wander}>
         {seen.size ? 'Take me somewhere new' : 'Take me somewhere'}
@@ -458,6 +486,57 @@ function galaxy(g: CanvasRenderingContext2D, x: number, y: number, r: number, t:
   g.scale(1, 0.62)
   inkOrb(g, 0, 0, r * 0.34, [PRINT.violet, PRINT.magenta, PRINT.vermilion, PRINT.gold, [255, 240, 200]], 0, 0, hot ? 1 : 0.85)
   g.restore()
+  g.restore()
+}
+
+/** The zoom's world: a sun running through the dark with its planets wound into a helix behind it. */
+function helix(g: CanvasRenderingContext2D, x: number, y: number, r: number, t: number, k: number, hot: boolean) {
+  g.save()
+  g.translate(x, y)
+  g.globalAlpha = k
+  inkHalo(g, 0, 0, r * 1.02, r * (hot ? 2.2 : 1.9), PRINT.gold, hot ? 0.3 : 0.15)
+  inkOrb(g, 0, 0, r, DUSK, -0.5, -0.6)
+  g.strokeStyle = css(hot ? PRINT.gold : PRINT.azure, hot ? 0.95 : 0.6)
+  g.lineWidth = hot ? 2 : 1.3
+  g.beginPath()
+  g.arc(0, 0, r, 0, TAU)
+  g.stroke()
+  g.beginPath()
+  g.arc(0, 0, r - 2, 0, TAU)
+  g.clip()
+  g.rotate(-0.6)
+  // the sun runs along the axis; each planet winds round it, older turns fainter and farther back
+  const run = r * 0.55
+  const phase = t * 1.6
+  const worlds: [number, number, Rgb][] = [
+    [0.16, 2.6, PRINT.teal],
+    [0.3, 1.6, PRINT.azure],
+    [0.46, 0.9, PRINT.vermilion],
+  ]
+  g.globalCompositeOperation = 'lighter'
+  for (const [rad, w, ink] of worlds) {
+    g.lineWidth = Math.max(0.8, r * 0.03)
+    for (let s = 0; s < 60; s++) {
+      const u0 = s / 60
+      const u1 = (s + 1) / 60
+      const p = (u: number) => {
+        const a = phase * w - u * 14 * w * 0.5
+        return [run - u * r * 2.2, Math.sin(a) * r * rad, Math.cos(a)] as const
+      }
+      const [x0, y0, z0] = p(u0)
+      const [x1, y1] = p(u1)
+      g.strokeStyle = css(ink, (1 - u0) ** 1.2 * (z0 > 0 ? 0.85 : 0.35))
+      g.beginPath()
+      g.moveTo(x0, y0)
+      g.lineTo(x1, y1)
+      g.stroke()
+    }
+    const a = phase * w
+    inkSpark(g, run, Math.sin(a) * r * rad, Math.max(1, r * 0.05), ink)
+  }
+  g.globalCompositeOperation = 'source-over'
+  inkHalo(g, run, 0, r * 0.06, r * 0.32, PRINT.gold, 0.35, 4)
+  inkOrb(g, run, 0, r * 0.11, FIRE, -0.4, -0.5, 1, false)
   g.restore()
 }
 

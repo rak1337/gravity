@@ -43,7 +43,7 @@ pub struct Path {
     pub kind: &'static str,
 }
 
-fn track(id: &'static str, name: impl Into<String>, n: usize) -> Track {
+pub(crate) fn track(id: &'static str, name: impl Into<String>, n: usize) -> Track {
     Track {
         id,
         name: name.into(),
@@ -57,7 +57,7 @@ fn track(id: &'static str, name: impl Into<String>, n: usize) -> Track {
 }
 
 impl Track {
-    fn push(&mut self, p: [f64; 3]) {
+    pub(crate) fn push(&mut self, p: [f64; 3]) {
         self.x.push(p[0]);
         self.y.push(p[1]);
         self.z.push(p[2]);
@@ -65,7 +65,7 @@ impl Track {
     }
 }
 
-fn norm(p: [f64; 3]) -> f64 {
+pub(crate) fn norm(p: [f64; 3]) -> f64 {
     (p[0] * p[0] + p[1] * p[1] + p[2] * p[2]).sqrt()
 }
 
@@ -80,7 +80,7 @@ fn span(from: f64, to: f64, max: f64, unit: &str) -> Res<()> {
 }
 
 /// H0 in km/s per metre.
-fn h0_per_m(m: &Model) -> f64 {
+pub(crate) fn h0_per_m(m: &Model) -> f64 {
     m.h0 / MPC
 }
 
@@ -88,7 +88,7 @@ fn h0_per_m(m: &Model) -> f64 {
 
 /// J2000 mean elements and rates per Julian century (Standish, JPL, valid 1800–2050):
 /// a (AU), e, I, L, long. perihelion ϖ, long. node Ω (degrees).
-const PLANETS: [(&str, &str, [f64; 6], [f64; 6]); 8] = [
+pub(crate) const PLANETS: [(&str, &str, [f64; 6], [f64; 6]); 8] = [
     (
         "mercury",
         "Mercury",
@@ -252,7 +252,7 @@ const PLANETS: [(&str, &str, [f64; 6], [f64; 6]); 8] = [
 ];
 
 /// Obliquity of the ecliptic at J2000, degrees (IAU 2006).
-const OBLIQUITY_DEG: f64 = 23.439_279_4;
+pub(crate) const OBLIQUITY_DEG: f64 = 23.439_279_4;
 
 /// ICRS equatorial to galactic rotation (Hipparcos, ESA 1997).
 pub(crate) const EQ_TO_GAL: [[f64; 3]; 3] = [
@@ -261,7 +261,7 @@ pub(crate) const EQ_TO_GAL: [[f64; 3]; 3] = [
     [-0.867_666_149_0, -0.198_076_373_4, 0.455_983_776_2],
 ];
 
-fn ecl_to_gal(p: [f64; 3]) -> [f64; 3] {
+pub(crate) fn ecl_to_gal(p: [f64; 3]) -> [f64; 3] {
     let (s, c) = OBLIQUITY_DEG.to_radians().sin_cos();
     let q = [p[0], p[1] * c - p[2] * s, p[1] * s + p[2] * c];
     let m = EQ_TO_GAL;
@@ -283,7 +283,7 @@ pub const R0_KPC: f64 = 8.178;
 pub const Z0_KPC: f64 = 0.0208;
 
 /// Heliocentric ecliptic position (AU) of a planet `t` Julian years after J2000.
-fn planet_at(el: &[f64; 6], rate: &[f64; 6], t: f64) -> [f64; 3] {
+pub(crate) fn planet_at(el: &[f64; 6], rate: &[f64; 6], t: f64) -> [f64; 3] {
     let c = t / 100.0;
     let a = el[0] + rate[0] * c;
     let e = el[1] + rate[1] * c;
@@ -292,7 +292,13 @@ fn planet_at(el: &[f64; 6], rate: &[f64; 6], t: f64) -> [f64; 3] {
     let wb = el[4] + rate[4] * c;
     let om = (el[5] + rate[5] * c).to_radians();
     let w = (wb.to_radians()) - om;
-    let mut m = (l - wb).to_radians().rem_euclid(TAU);
+    kepler_point(a, e, i, om, w, (l - wb).to_radians())
+}
+
+/// Position on a Kepler ellipse: semi-major axis `a`, eccentricity `e`, inclination `i`, node
+/// `om`, argument of pericentre `w` and mean anomaly `m` (radians), in the reference frame.
+pub(crate) fn kepler_point(a: f64, e: f64, i: f64, om: f64, w: f64, m: f64) -> [f64; 3] {
+    let mut m = m.rem_euclid(TAU);
     if m > PI {
         m -= TAU;
     }

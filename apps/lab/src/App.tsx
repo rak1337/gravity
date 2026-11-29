@@ -30,6 +30,7 @@ const loaders: Record<string, () => Promise<{ default: Full }>> = {
   film: () => import('./film/Film.tsx'),
   space: () => import('./galaxy/Galaxy.tsx'),
   fly: () => import('./game/Game.tsx'),
+  move: () => import('./move/Move.tsx'),
 }
 const readyFull: Record<string, Full> = {}
 const fetchFull = (id: string) =>
@@ -40,6 +41,7 @@ const fetchFull = (id: string) =>
 const Film = lazy(() => fetchFull('film'))
 const Space = lazy(() => fetchFull('space'))
 const Fly = lazy(() => fetchFull('fly'))
+const Move = lazy(() => fetchFull('move'))
 const FULL = new Set(Object.keys(loaders))
 /** Old addresses for what is now Space. */
 const MOVED: Record<string, string> = { galaxy: 'space', game: 'fly' }
@@ -48,6 +50,7 @@ const TITLES: Record<string, string> = {
   film: 'Gravity: The film',
   space: 'Gravity: Space',
   fly: 'Gravity: Perihelion',
+  move: 'Gravity: How we move',
 }
 
 const fromHash = (): Route => {
@@ -221,6 +224,7 @@ export function App() {
   const FilmView = readyFull.film ?? Film
   const SpaceView = readyFull.space ?? Space
   const FlyView = readyFull.fly ?? Fly
+  const MoveView = readyFull.move ?? Move
   const View = world ? (ready[world.id] ?? views[world.id]!) : null
   const guided = !!world && !world.legacy
   const open = guided && guide
@@ -242,6 +246,12 @@ export function App() {
     return (
       <Suspense fallback={<div style={{ position: 'fixed', inset: 0, background: '#07060d' }} />}>
         <FlyView onLeave={() => go('home', innerWidth / 2, innerHeight / 2)} />
+      </Suspense>
+    )
+  if (route === 'move')
+    return (
+      <Suspense fallback={<div style={{ position: 'fixed', inset: 0, background: '#03051a' }} />}>
+        <MoveView onLeave={() => go('home', innerWidth / 2, innerHeight / 2)} />
       </Suspense>
     )
 

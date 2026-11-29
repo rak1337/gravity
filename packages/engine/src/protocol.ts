@@ -794,6 +794,15 @@ export interface Ops {
     },
     Labelled & MotionPath,
   ]
+  'motion.zoom': [
+    CosmoArgs & {
+      /** Calendar year for "now"; default 2026.9. */
+      now_yr?: number
+      /** Latitude of the point on the ground that starts the zoom; default 45. */
+      lat_deg?: number
+    },
+    Labelled & { stages: ZoomStage[] },
+  ]
 }
 
 export type MotionLevel = 'planets' | 'sun' | 'local_group' | 'universe'
@@ -821,6 +830,29 @@ export interface MotionPath {
   series: Record<string, number[]>
   /** H0 across the system, its orbital speed, and their ratio; null for the universe itself. */
   hubble: { flow_kms: number; orbit_kms: number; ratio: number } | null
+}
+
+export type ZoomStageId = 'earth' | 'planets' | 'neighbours' | 'galaxy' | 'local_group' | 'flow' | 'universe'
+
+/** One scale of the zoom: a path in its own units, plus who holds each stretch of time. */
+export interface ZoomStage extends Omit<MotionPath, 'level' | 't_unit' | 'len_unit'> {
+  id: ZoomStageId
+  level: ZoomStageId
+  t_unit: 'd' | 'yr' | 'kyr' | 'Myr' | 'Gyr'
+  len_unit: 'km' | 'AU' | 'pc' | 'kpc' | 'Mpc' | 'Gly'
+  /** Track the camera rides with; null is the frame's origin. */
+  centre: string | null
+  /** Track that stands for the previous, smaller stage; null is the origin. */
+  focus: string | null
+  /** Metres per length unit, years per time unit. */
+  unit_m: number
+  unit_yr: number
+  /** Today, in this stage's time. */
+  now: number
+  spans: { row: string; id: string; from: number; to: number }[]
+  marks: { row: string; id: string; t: number }[]
+  model: string
+  kind: Evidence
 }
 
 /** A measurement of a·(γ − 1) + b·(β − 1) = value ± sigma. */

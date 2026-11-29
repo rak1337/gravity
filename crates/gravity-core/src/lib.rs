@@ -26,3 +26,4 @@ pub mod rays;
 pub mod scenarios;
 pub mod sr;
 pub mod universe;
+pub mod zoom;

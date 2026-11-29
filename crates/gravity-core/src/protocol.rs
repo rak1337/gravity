@@ -15,6 +15,7 @@ use crate::json::{self, Json};
 use crate::num::{Rate, linspace, logspace};
 use crate::{
     cosmo, frontiers, galaxy, gr, horizon, kerr, landmarks, motion, rays, scenarios, sr, universe,
+    zoom,
 };
 
 pub const VERSION: &str = "1.0";
@@ -1593,6 +1594,21 @@ fn dispatch(j: &Json) -> Res<Json> {
             };
             Ok(motion_json(level, &p))
         }
+        "motion.zoom" => {
+            let stages = zoom::all(
+                a.or("now_yr", 2026.9)?,
+                a.or("lat_deg", 45.0)?,
+                model_arg(&a)?,
+            )?;
+            Ok(Json::obj()
+                .set("stages", Json::Arr(stages.iter().map(stage_json).collect()))
+                .set(
+                    "model",
+                    "Seven nested stages, each with its own model: Earth and Moon, planets, neighbouring stars, the Sun's galactic orbit, the Milky Way and Andromeda, the Hubble flow, the expansion",
+                )
+                .set("kind", "numerical")
+                .build())
+        }
         "galaxy.model" => {
             let m = model_of(&a)?;
             Ok(Json::obj()
@@ -2084,6 +2100,59 @@ fn motion_json(level: &str, p: &motion::Path) -> Json {
         .build()
 }
 
+/// Six significant figures: the film draws these, so full precision is wasted bytes.
+fn sig6(j: Json) -> Json {
+    match j {
+        Json::Num(x) if x.is_finite() && x != 0.0 => {
+            let p = 10f64.powi(5 - x.abs().log10().floor() as i32);
+            Json::Num((x * p).round() / p)
+        }
+        Json::Arr(v) => Json::Arr(v.into_iter().map(sig6).collect()),
+        Json::Obj(v) => Json::Obj(v.into_iter().map(|(k, x)| (k, sig6(x))).collect()),
+        x => x,
+    }
+}
+
+fn stage_json(s: &zoom::Stage) -> Json {
+    let id_or_null = |x: Option<&str>| x.map(|v| Json::Str(v.into())).unwrap_or(Json::Null);
+    let spans = s
+        .spans
+        .iter()
+        .map(|x| {
+            Json::obj()
+                .set("row", x.row)
+                .set("id", x.id.as_str())
+                .set("from", x.from)
+                .set("to", x.to)
+                .build()
+        })
+        .collect();
+    let marks = s
+        .marks
+        .iter()
+        .map(|x| {
+            Json::obj()
+                .set("row", x.row)
+                .set("id", x.id.as_str())
+                .set("t", x.t)
+                .build()
+        })
+        .collect();
+    sig6(with(
+        motion_json(s.id, &s.path),
+        Json::obj()
+            .set("id", s.id)
+            .set("centre", id_or_null(s.centre))
+            .set("focus", id_or_null(s.focus))
+            .set("unit_m", s.unit_m)
+            .set("unit_yr", s.unit_yr)
+            .set("now", s.now)
+            .set("spans", Json::Arr(spans))
+            .set("marks", Json::Arr(marks))
+            .build(),
+    ))
+}
+
 fn model_arg(a: &Args) -> Res<cosmo::Model> {
     let p = cosmo::Model::PLANCK18;
     let om = a.or("omega_m", p.om)?;
@@ -2286,6 +2355,10 @@ pub const OPS: &[(&str, &str)] = &[
         "motion.path",
         "How the planets, the Sun, the Local Group and the universe move over time",
     ),
+    (
+        "motion.zoom",
+        "One zoom from a point on the Earth to the expanding universe: seven stages with who is where, and for how long",
+    ),
     ("scenarios", "Worked comparisons across the universe"),
 ];
 
@@ -2349,6 +2422,7 @@ mod tests {
             r#"{"op":"universe.galaxy","id":"m31"}"#,
             r#"{"op":"universe.exit","galaxy":"milky_way","id":"core"}"#,
             r#"{"op":"motion.path","level":"planets","galactic":true,"n":20}"#,
+            r#"{"op":"motion.zoom"}"#,
         ];
         for r in reqs {
             let out = handle(r);
