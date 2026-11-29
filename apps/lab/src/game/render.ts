@@ -432,33 +432,40 @@ export class Overlay {
         return [sx(hole.x - (dx / bd) * t), sy(hole.y - (dy / bd) * t)]
       }
       const near = Math.hypot(game.x - hole.x, game.y - hole.y) / hole.r
-      const a = Math.max(0, Math.min(1, 1 - (near - 1.1) / 3.2)) * 0.55
+      const a = Math.max(0, Math.min(1, 1 - (near - 1.1) / 3.2))
       if (a > 0.01) {
         g.lineCap = 'round'
-        let prev: [number, number] | null = null
         const from = Math.max(0, tr.length - 60)
-        for (let i = from; i < tr.length; i++) {
-          const p = ghost(tr[i]!.x, tr[i]!.y)
-          if (p && prev) {
-            const u = (i - from) / (tr.length - from)
-            g.strokeStyle = css(mixInk(PRINT.azure, PRINT.foam, u), a * u)
-            g.lineWidth = Math.max(0.5, 3 * u * dpr)
+        const pts: ([number, number] | null)[] = []
+        for (let i = from; i < tr.length; i++) pts.push(ghost(tr[i]!.x, tr[i]!.y))
+        // it lies over the disc's fire, so it is cut out of the light in ink first, then drawn cold on top
+        for (const pass of [0, 1]) {
+          for (let i = 1; i < pts.length; i++) {
+            const p0 = pts[i - 1]
+            const p1 = pts[i]
+            if (!p0 || !p1) continue
+            const u = i / pts.length
+            g.strokeStyle = pass ? css(mixInk(PRINT.azure, PRINT.foam, u), a * (0.35 + 0.65 * u)) : css([6, 10, 34], a * 0.7 * u)
+            g.lineWidth = Math.max(0.5, (pass ? 2.6 : 6) * u * dpr)
             g.beginPath()
-            g.moveTo(prev[0], prev[1])
-            g.lineTo(p[0], p[1])
+            g.moveTo(p0[0], p0[1])
+            g.lineTo(p1[0], p1[1])
             g.stroke()
           }
-          prev = p
         }
         const h = ghost(game.x, game.y)
         if (h) {
-          g.fillStyle = css(PRINT.foam, a * 0.5)
+          g.fillStyle = css([6, 10, 34], a * 0.75)
           g.beginPath()
           g.arc(h[0], h[1], 7 * dpr, 0, TAU)
           g.fill()
+          g.fillStyle = css(PRINT.foam, a * 0.6)
+          g.beginPath()
+          g.arc(h[0], h[1], 5 * dpr, 0, TAU)
+          g.fill()
           g.fillStyle = css([255, 255, 255], a)
           g.beginPath()
-          g.arc(h[0], h[1], 3 * dpr, 0, TAU)
+          g.arc(h[0], h[1], 2.6 * dpr, 0, TAU)
           g.fill()
         }
       }
