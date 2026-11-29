@@ -9,7 +9,8 @@ import { Field, Overlay, type Cam } from './render.ts'
 import { Sfx } from './sfx.ts'
 import './game.css'
 
-const HI = 'perihelion.best'
+// renamed when the scoring changed, so a record from the old rules does not stand over the new ones
+const HI = 'perihelion.best.2'
 const SOUND = 'perihelion.sound'
 const read = (k: string) => {
   try {

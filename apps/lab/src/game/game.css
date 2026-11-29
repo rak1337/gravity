@@ -105,6 +105,12 @@
 .pf-b-main kbd {
   color: rgba(18, 24, 63, 0.58);
 }
+/* a key hint means nothing under a finger */
+@media (pointer: coarse) {
+  .pf kbd {
+    display: none;
+  }
+}
 
 /* the title, over the comet circling home */
 .pf-menu {
@@ -354,6 +360,13 @@
   }
   .pf-keys {
     display: none;
+  }
+  /* clear of the corner buttons: the best score drops under the score */
+  .pf-top {
+    left: 16px;
+    max-width: calc(100vw - 190px);
+    flex-wrap: wrap;
+    row-gap: 0;
   }
   .pf:has(.pf-menu) .pf-view::after {
     background: linear-gradient(0deg, rgba(4, 7, 26, 0.85), rgba(4, 7, 26, 0.4) 50%, transparent 75%);
