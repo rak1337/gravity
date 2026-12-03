@@ -13,7 +13,10 @@ use crate::error::{Error, Res};
 use crate::geodesic::{self, Kind, Limits, Start};
 use crate::json::{self, Json};
 use crate::num::{Rate, linspace, logspace};
-use crate::{cosmo, frontiers, gr, horizon, kerr, rays, scenarios, sr};
+use crate::{
+    cosmo, frontiers, galaxy, gr, horizon, kerr, landmarks, motion, rays, scenarios, ship, sights,
+    sr, universe, zoom,
+};
 
 pub const VERSION: &str = "1.0";
 const MAX_REQUEST: usize = 1 << 20;
@@ -1556,6 +1559,430 @@ fn dispatch(j: &Json) -> Res<Json> {
                 .build())
         }
 
+        // ── Galaxy ──
+        "motion.path" => {
+            let n = a.count("n", 600, MAX_POINTS)?;
+            let level = a.str("level").unwrap_or("planets");
+            let p = match level {
+                "planets" => motion::planets(
+                    a.or("now_yr", 2026.9)?,
+                    a.or("from", 0.0)?,
+                    a.or("to", 30.0)?,
+                    n,
+                    a.flag("galactic"),
+                )?,
+                "sun" => motion::sun(a.or("from", 0.0)?, a.or("to", 250.0)?, n, a.flag("moving"))?,
+                "local_group" => motion::local_group(a.or("from", 0.0)?, a.or("to", 10.0)?, n)?,
+                "universe" => {
+                    let zs: Vec<f64> = match a.0.get("z_marks") {
+                        Some(Json::Arr(v)) => v.iter().filter_map(Json::as_f64).collect(),
+                        _ => vec![0.1, 0.5, 1.0, 2.0, 5.0],
+                    };
+                    motion::universe(
+                        model_arg(&a)?,
+                        a.or("from", 0.2)?,
+                        a.or("to", 30.0)?,
+                        n,
+                        &zs,
+                    )?
+                }
+                _ => {
+                    return Err(Error::invalid(
+                        "`level` must be planets, sun, local_group or universe",
+                    ));
+                }
+            };
+            Ok(motion_json(level, &p))
+        }
+        "motion.zoom" => {
+            let stages = zoom::all(
+                a.or("now_yr", 2026.9)?,
+                a.or("lat_deg", 45.0)?,
+                model_arg(&a)?,
+            )?;
+            Ok(Json::obj()
+                .set("stages", Json::Arr(stages.iter().map(stage_json).collect()))
+                .set(
+                    "model",
+                    "Seven nested stages, each with its own model: Earth and Moon, planets, neighbouring stars, the Sun's galactic orbit, the Milky Way and Andromeda, the Hubble flow, the expansion",
+                )
+                .set("kind", "numerical")
+                .build())
+        }
+        "galaxy.model" => {
+            let m = model_of(&a)?;
+            Ok(Json::obj()
+                .set("seed", m.seed as f64)
+                .set("cell_ly", galaxy::CELL_LY)
+                .set("scale_length_ly", m.scale_length)
+                .set("scale_height_ly", m.scale_height)
+                .set("radius_ly", m.radius)
+                .set("bulge_ly", m.bulge)
+                .set("bulge_boost", m.bulge_boost)
+                .set("arms", m.arms as usize)
+                .set("pitch_deg", m.pitch_deg)
+                .set("arm_contrast", m.arm_contrast)
+                .set("r0_ly", m.r0)
+                .set("n0_per_ly3", m.n0)
+                .set("core_id", galaxy::CORE_ID)
+                .set("core_mass_solar", m.core_mass)
+                .set("core_spin", m.core_spin)
+                .set("density_here", m.n0)
+                .set(
+                    "model",
+                    format!(
+                        "Exponential disk with {} logarithmic arms and a Gaussian bulge; Kroupa IMF; \
+                         main-sequence and remnant scalings",
+                        m.arms
+                    ),
+                )
+                .set("kind", "leading")
+                .build())
+        }
+        "galaxy.where" => {
+            let m = model_of(&a)?;
+            let (x, y, z) = (a.num("x_ly")?, a.num("y_ly")?, a.or("z_ly", 0.0)?);
+            let w = galaxy::locate(&m, [x, y, z]);
+            Ok(Json::obj()
+                .set("r_core_ly", w.r_core)
+                .set("radius_ly", w.radius)
+                .set("z_ly", z)
+                .set("per_ly3", w.density)
+                .set("arm", w.arm)
+                .set("region", w.region)
+                .set("model", "Disk, arm and bulge density of the galaxy model")
+                .set("kind", "leading")
+                .build())
+        }
+        "galaxy.sector" => {
+            let m = model_of(&a)?;
+            let at = [a.num("x_ly")?, a.num("y_ly")?, a.or("z_ly", 0.0)?];
+            let asked = a.or("radius_ly", 40.0)?;
+            if !(asked > 0.0 && asked <= 250.0) {
+                return Err(Error::budget("`radius_ly` must be in (0, 250]"));
+            }
+            let max = a.or("max", 4000.0)?;
+            if !(1.0..=20_000.0).contains(&max) {
+                return Err(Error::budget("`max` must be between 1 and 20000"));
+            }
+            // Where stars are dense, shrink the sphere so it holds about twice `max` on average.
+            let n = galaxy::density(&m, at[0], at[1], at[2]);
+            let fits = (2.0 * max / (4.0 / 3.0 * std::f64::consts::PI * n)).cbrt();
+            let radius = asked.min(fits.max(1.0));
+            let (stars, cut) = galaxy::sector(&m, at, radius, max as usize);
+            let col = |f: &dyn Fn(&galaxy::Star) -> f64| arr(stars.iter().map(f));
+            let code = |s: &galaxy::Star| match s.kind {
+                galaxy::Kind::Star => 0.0,
+                galaxy::Kind::WhiteDwarf => 1.0,
+                galaxy::Kind::NeutronStar => 2.0,
+                galaxy::Kind::BlackHole => 3.0,
+            };
+            Ok(Json::obj()
+                .set("count", stars.len())
+                .set("truncated", cut)
+                .set("center", arr(at))
+                .set("radius_ly", radius)
+                .set("asked_radius_ly", asked)
+                .set(
+                    "id",
+                    Json::Arr(stars.iter().map(|s| Json::from(s.id.clone())).collect()),
+                )
+                .set(
+                    "name",
+                    Json::Arr(stars.iter().map(|s| Json::from(s.name.clone())).collect()),
+                )
+                .set("x", col(&|s| s.pos[0]))
+                .set("y", col(&|s| s.pos[1]))
+                .set("z", col(&|s| s.pos[2]))
+                .set("kind", col(&code))
+                .set(
+                    "flags",
+                    col(&|s| (s.pulsar as u8 as f64) + 2.0 * (s.accreting as u8 as f64)),
+                )
+                .set("mass", col(&|s| s.mass))
+                .set("temp", col(&|s| s.temperature))
+                .set("lum", col(&|s| s.luminosity))
+                .set("radius", col(&|s| s.radius))
+                .set(
+                    "kinds",
+                    "0 star, 1 white dwarf, 2 neutron star, 3 black hole",
+                )
+                .set(
+                    "model",
+                    "Deterministic star field drawn from the galaxy model",
+                )
+                .set("kind", "leading")
+                .build())
+        }
+        "sky.sights" => {
+            let (centre, north) = sights::galactic_axes();
+            let list = sights::SIGHTS
+                .iter()
+                .map(|k| {
+                    let (l, b) = sights::place(k);
+                    Json::obj()
+                        .set("id", k.id)
+                        .set("name", k.name)
+                        .set("kind", k.kind)
+                        .set("what", k.what)
+                        .set("ra_deg", k.ra_deg)
+                        .set("dec_deg", k.dec_deg)
+                        .set("l_deg", l)
+                        .set("b_deg", b)
+                        .set("width_deg", k.width_deg)
+                        .set("height_deg", k.height_deg)
+                        .set("rotation_deg", k.rotation_deg)
+                        .set("distance_ly", k.distance_ly)
+                        .set("across_ly", sights::across_ly(k))
+                        .set("by", k.by)
+                        .set("credit", k.credit)
+                        .set("width_px", k.width_px as f64)
+                        .set("height_px", k.height_px as f64)
+                        .set("of", k.of)
+                        .build()
+                })
+                .collect::<Vec<_>>();
+            Ok(Json::obj()
+                .set("galaxy_centre", arr(centre))
+                .set("galaxy_north", arr(north))
+                .set("sights", list)
+                .set("model", "Published picture positions and distances")
+                .set("kind", "exact")
+                .build())
+        }
+        "galaxy.landmarks" => {
+            let m = galaxy::MILKY_WAY;
+            let sun = landmarks::sun(&m);
+            let list = landmarks::LANDMARKS
+                .iter()
+                .map(|k| {
+                    let (l, b) = landmarks::galactic(k.ra_deg, k.dec_deg);
+                    let p = landmarks::place(&m, l, b, k.distance_ly);
+                    let w = galaxy::locate(&m, p);
+                    Json::obj()
+                        .set("id", k.id)
+                        .set("name", k.name)
+                        .set("kind", k.kind)
+                        .set("what", k.what)
+                        .set("l_deg", l)
+                        .set("b_deg", b)
+                        .set("distance_ly", k.distance_ly)
+                        .set("x", p[0])
+                        .set("y", p[1])
+                        .set("z", p[2])
+                        .set("r_core_ly", w.r_core)
+                        .set("region", w.region)
+                        .set("mass_solar", k.mass_solar)
+                        .set("body", k.body)
+                        .set("source", k.source)
+                        .build()
+                })
+                .collect::<Vec<_>>();
+            Ok(Json::obj()
+                .set("sun", arr(sun))
+                .set("landmarks", list)
+                .set(
+                    "model",
+                    "Catalogued ICRS positions and distances, rotated to galactic axes (Hipparcos) \
+                     and set in the galaxy model's frame with the Sun at r0",
+                )
+                .set("kind", "exact")
+                .build())
+        }
+        "galaxy.system" => {
+            let m = model_of(&a)?;
+            let id = a.str("id").ok_or_else(|| Error::invalid("Missing `id`"))?;
+            let s = galaxy::find_star(&m, id)?;
+            let mut out = system_json(&m, &s)?;
+            if let (Some(x), Some(y)) = (a.opt("from_x_ly")?, a.opt("from_y_ly")?) {
+                let z = a.or("from_z_ly", 0.0)?;
+                let d = ((s.pos[0] - x).powi(2) + (s.pos[1] - y).powi(2) + (s.pos[2] - z).powi(2))
+                    .sqrt();
+                out = with(out, Json::obj().set("distance_ly", d).build());
+            }
+            Ok(out)
+        }
+        "galaxy.find" => {
+            let m = model_of(&a)?;
+            let at = [a.num("x_ly")?, a.num("y_ly")?, a.or("z_ly", 0.0)?];
+            let want = match a.str("kind").unwrap_or("any") {
+                "any" => galaxy::Want::Any,
+                "star" => galaxy::Want::Kind(galaxy::Kind::Star),
+                "white_dwarf" => galaxy::Want::Kind(galaxy::Kind::WhiteDwarf),
+                "neutron_star" => galaxy::Want::Kind(galaxy::Kind::NeutronStar),
+                "black_hole" => galaxy::Want::Kind(galaxy::Kind::BlackHole),
+                "pulsar" => galaxy::Want::Pulsar,
+                "temperate" => galaxy::Want::Temperate,
+                _ => {
+                    return Err(Error::invalid(
+                        "`kind` is any, star, white_dwarf, neutron_star, black_hole, pulsar or \
+                         temperate",
+                    ));
+                }
+            };
+            let r = a.or("max_radius_ly", 500.0)?;
+            if !(r > 0.0 && r <= 2000.0) {
+                return Err(Error::budget("`max_radius_ly` must be in (0, 2000]"));
+            }
+            let hit = galaxy::find(&m, at, want, r, a.str("exclude"))?;
+            Ok(match hit {
+                None => Json::obj()
+                    .set("found", false)
+                    .set("model", "Nearest-first search of the galaxy model")
+                    .set("kind", "exact")
+                    .build(),
+                Some((s, scanned)) => {
+                    let d = ((s.pos[0] - at[0]).powi(2)
+                        + (s.pos[1] - at[1]).powi(2)
+                        + (s.pos[2] - at[2]).powi(2))
+                    .sqrt();
+                    Json::obj()
+                        .set("found", true)
+                        .set("id", s.id.clone())
+                        .set("name", s.name.clone())
+                        .set("star_kind", s.kind.as_str())
+                        .set("x", s.pos[0])
+                        .set("y", s.pos[1])
+                        .set("z", s.pos[2])
+                        .set("distance_ly", d)
+                        .set("cubes_searched", scanned)
+                        .set("model", "Nearest-first search of the galaxy model")
+                        .set("kind", "exact")
+                        .build()
+                }
+            })
+        }
+
+        "ship.step" => {
+            let v3 =
+                |k: [&str; 3]| -> Res<[f64; 3]> { Ok([a.num(k[0])?, a.num(k[1])?, a.num(k[2])?]) };
+            let ship = ship::Ship {
+                pos: v3(["x_ly", "y_ly", "z_ly"])?,
+                vel: [a.or("vx", 0.0)?, a.or("vy", 0.0)?, a.or("vz", 0.0)?],
+            };
+            let st = ship::step(
+                ship,
+                v3(["fx", "fy", "fz"])?,
+                a.or("throttle", 0.0)?,
+                a.or("boost", 0.0)?,
+                a.num("dt")?,
+            )?;
+            let s = st.ship;
+            let sp = (s.vel[0].powi(2) + s.vel[1].powi(2) + s.vel[2].powi(2)).sqrt();
+            let g = st.scale.galaxy.as_ref();
+            Ok(Json::obj()
+                .set("x_ly", s.pos[0])
+                .set("y_ly", s.pos[1])
+                .set("z_ly", s.pos[2])
+                .set("vx", s.vel[0])
+                .set("vy", s.vel[1])
+                .set("vz", s.vel[2])
+                .set("speed_ly_s", sp)
+                .set("speed_c", sp * ship::YEAR_S)
+                .set("cruise_ly_s", st.cruise)
+                .set("scale_ly", st.scale.length_ly)
+                .set("inside", st.scale.inside)
+                .set("galaxy", g.map(|g| g.id.as_str()).unwrap_or(""))
+                .set("galaxy_name", g.map(|g| g.name.as_str()).unwrap_or(""))
+                .set("centre_ly", if st.scale.centre_ly.is_finite() { st.scale.centre_ly } else { -1.0 })
+                .set(
+                    "model",
+                    "The explorer's warp, a rule and not a craft's physics: speed set by the distance to \
+                     the nearest galaxy's edge, changed at bounded rates in log speed",
+                )
+                .set("kind", "numerical")
+                .build())
+        }
+        "ship.trip" => {
+            let tr = ship::trip(
+                a.num("distance_ly")?,
+                a.num("from_scale_ly")?,
+                a.num("to_scale_ly")?,
+                a.count("n", 240, 4000)?,
+            )?;
+            Ok(Json::obj()
+                .set("distance_ly", tr.distance_ly)
+                .set("duration_s", tr.duration_s)
+                .set("path", tr.path)
+                .set("t", arr(tr.t.iter().copied()))
+                .set("x", arr(tr.x.iter().copied()))
+                .set("w", arr(tr.w.iter().copied()))
+                .set("v", arr(tr.v.iter().copied()))
+                .set(
+                    "model",
+                    "The explorer's warp between two scales: van Wijk and Nuij's optimal zoom and pan, \
+                     at a steady perceived speed",
+                )
+                .set("kind", "exact")
+                .build())
+        }
+        "universe.near" => {
+            let at = [a.num("x_ly")?, a.num("y_ly")?, a.or("z_ly", 0.0)?];
+            let r = a.or("radius_ly", 2.0e7)?;
+            if !(r > 0.0 && r <= 6.0e7) {
+                return Err(Error::budget("`radius_ly` must be in (0, 6e7]"));
+            }
+            let max = a.or("max", 400.0)?;
+            if !(1.0..=4000.0).contains(&max) {
+                return Err(Error::budget("`max` must be between 1 and 4000"));
+            }
+            let (gs, cut) = universe::near(at, r, max as usize);
+            Ok(Json::obj()
+                .set("count", gs.len())
+                .set("truncated", cut)
+                .set("center", arr(at))
+                .set("radius_ly", r)
+                .set(
+                    "galaxies",
+                    gs.iter().map(|g| galaxy_json(g, at)).collect::<Vec<_>>(),
+                )
+                .set(
+                    "model",
+                    "Catalogued Local Group galaxies and M87, and a deterministic clustered field \
+                     of drawn galaxies",
+                )
+                .set("kind", "leading")
+                .build())
+        }
+        "universe.galaxy" => {
+            let id = a.str("id").ok_or_else(|| Error::invalid("Missing `id`"))?;
+            let g = universe::find(id)?;
+            let from = [
+                a.or("from_x_ly", 0.0)?,
+                a.or("from_y_ly", 0.0)?,
+                a.or("from_z_ly", 0.0)?,
+            ];
+            Ok(galaxy_json(&g, from))
+        }
+        "universe.exit" => {
+            let from = universe::find(a.str("galaxy").unwrap_or("milky_way"))?;
+            let hole = a.str("id").ok_or_else(|| Error::invalid("Missing `id`"))?;
+            let s = galaxy::find_star(&from.model, hole)?;
+            if s.kind != galaxy::Kind::BlackHole {
+                return Err(Error::invalid(format!("`{hole}` is not a black hole")));
+            }
+            let e = universe::exit(&from, hole);
+            let src = universe::to_world(&from, s.pos);
+            let dst = universe::to_world(&e.galaxy, e.local);
+            let jump =
+                ((dst[0] - src[0]).powi(2) + (dst[1] - src[1]).powi(2) + (dst[2] - src[2]).powi(2))
+                    .sqrt();
+            Ok(Json::obj()
+                .set("galaxy", galaxy_json(&e.galaxy, src))
+                .set("x_ly", e.local[0])
+                .set("y_ly", e.local[1])
+                .set("z_ly", e.local[2])
+                .set("jump_ly", jump)
+                .set("invented", true)
+                .set(
+                    "model",
+                    "Not physics. Nothing known says what lies past a horizon, or that anything \
+                     comes out. The explorer's rule sends each hole to one fixed place.",
+                )
+                .set("kind", "exact")
+                .build())
+        }
+
         "scenarios" => {
             let all = scenarios::all()?;
             Ok(Json::Arr(
@@ -1591,8 +2018,264 @@ fn dispatch(j: &Json) -> Res<Json> {
     }
 }
 
+fn model_of(a: &Args) -> Res<galaxy::Model> {
+    match a.str("galaxy") {
+        None | Some("milky_way") => Ok(galaxy::MILKY_WAY),
+        Some(id) => Ok(universe::find(id)?.model),
+    }
+}
+
+fn vec3(v: [f64; 3]) -> Json {
+    arr(v)
+}
+
+fn galaxy_json(g: &universe::Galaxy, from: [f64; 3]) -> Json {
+    let m = g.model;
+    let d = ((g.pos[0] - from[0]).powi(2)
+        + (g.pos[1] - from[1]).powi(2)
+        + (g.pos[2] - from[2]).powi(2))
+    .sqrt();
+    Json::obj()
+        .set("id", g.id.clone())
+        .set("name", g.name.clone())
+        .set("shape", g.shape.as_str())
+        .set("real", g.real)
+        .set("pos", vec3(g.pos))
+        .set("e1", vec3(g.axes[0]))
+        .set("e2", vec3(g.axes[1]))
+        .set("normal", vec3(g.axes[2]))
+        .set("distance_ly", d)
+        .set("scale_length_ly", m.scale_length)
+        .set("scale_height_ly", m.scale_height)
+        .set("radius_ly", m.radius)
+        .set("bulge_ly", m.bulge)
+        .set("bulge_boost", m.bulge_boost)
+        .set("arms", m.arms as usize)
+        .set("pitch_deg", m.pitch_deg)
+        .set("arm_contrast", m.arm_contrast)
+        .set("r0_ly", m.r0)
+        .set("n0_per_ly3", m.n0)
+        .set("core_mass_solar", m.core_mass)
+        .set("core_spin", m.core_spin)
+        .set("core_known", g.core_known)
+        .set("what", g.what)
+        .set("source", g.source)
+        .build()
+}
+
+fn system_json(m: &galaxy::Model, s: &galaxy::Star) -> Res<Json> {
+    let gm = s.mass * consts::GM_SUN;
+    let rs = 2.0 * gm / consts::C2;
+    let r_m = s.radius * galaxy::R_SUN;
+    // A black hole has no surface; its clocks are asked of the Kerr operations instead.
+    let surface = if s.kind == galaxy::Kind::BlackHole {
+        Json::Null
+    } else {
+        rate_json(gr::static_rate(rs, r_m)?)
+    };
+    let planets = galaxy::planets(m, s);
+    let pl = |f: &dyn Fn(&galaxy::Planet) -> f64| arr(planets.iter().map(f));
+    Ok(Json::obj()
+        .set("id", s.id.clone())
+        .set("name", s.name.clone())
+        .set("star_kind", s.kind.as_str())
+        .set("class", s.class)
+        .set("x", s.pos[0])
+        .set("y", s.pos[1])
+        .set("z", s.pos[2])
+        .set("mass_solar", s.mass)
+        .set("initial_mass_solar", s.initial_mass)
+        .set("age_gyr", s.age_gyr)
+        .set("temperature_k", s.temperature)
+        .set("luminosity_solar", s.luminosity)
+        .set("radius_solar", s.radius)
+        .set("radius_m", r_m)
+        .set("rs_m", rs)
+        .set("spin", s.spin)
+        .set("accreting", s.accreting)
+        .set("pulsar", s.pulsar)
+        .set("period_s", s.period_s)
+        .set("seed", (s.seed >> 11) as f64)
+        .set("surface", surface)
+        .set(
+            "planets",
+            Json::obj()
+                .set(
+                    "name",
+                    Json::Arr(planets.iter().map(|p| Json::from(p.name.clone())).collect()),
+                )
+                .set(
+                    "kind",
+                    Json::Arr(
+                        planets
+                            .iter()
+                            .map(|p| Json::from(p.kind.as_str()))
+                            .collect(),
+                    ),
+                )
+                .set("a_au", pl(&|p| p.a_au))
+                .set("period_yr", pl(&|p| p.period_yr))
+                .set("phase", pl(&|p| p.phase))
+                .set("mass_earth", pl(&|p| p.mass_earth))
+                .set("radius_earth", pl(&|p| p.radius_earth))
+                .set("albedo", pl(&|p| p.albedo))
+                .set("temperature_k", pl(&|p| p.temperature))
+                .set(
+                    "rings",
+                    Json::Arr(planets.iter().map(|p| Json::from(p.rings)).collect()),
+                )
+                .set("tilt_deg", pl(&|p| p.tilt_deg))
+                .set("day_h", pl(&|p| p.day_h))
+                .set("seed", pl(&|p| (p.seed >> 11) as f64))
+                .build(),
+        )
+        .set(
+            "model",
+            "Kroupa IMF, main-sequence scalings, Kalirai white dwarfs; Chen & Kipping planets on \
+             circular Kepler orbits; surface clock from the Schwarzschild exterior",
+        )
+        .set("kind", "leading")
+        .build())
+}
+
 fn horizons_json(s: kerr::Spin) -> (f64, f64) {
     kerr::horizons(s)
+}
+
+fn facts_json(fs: &[(&str, Option<f64>)]) -> Json {
+    let mut b = Json::obj();
+    for &(k, v) in fs {
+        b = b.set(k, v.map(Json::Num).unwrap_or(Json::Null));
+    }
+    b.build()
+}
+
+fn motion_json(level: &str, p: &motion::Path) -> Json {
+    let tracks = Json::Arr(
+        p.tracks
+            .iter()
+            .map(|t| {
+                let mut series = Json::obj();
+                for (k, v) in &t.series {
+                    series = series.set(k, arr(v.iter().copied()));
+                }
+                Json::obj()
+                    .set("id", t.id)
+                    .set("name", t.name.as_str())
+                    .set("x", arr(t.x.iter().copied()))
+                    .set("y", arr(t.y.iter().copied()))
+                    .set("z", arr(t.z.iter().copied()))
+                    .set("r", arr(t.r.iter().copied()))
+                    .set("facts", facts_json(&t.facts))
+                    .set("series", series.build())
+                    .build()
+            })
+            .collect(),
+    );
+    let mut series = Json::obj();
+    for (k, v) in &p.series {
+        series = series.set(k, arr(v.iter().copied()));
+    }
+    let hubble = match p.hubble {
+        Some([flow, orbit, ratio]) => Json::obj()
+            .set("flow_kms", flow)
+            .set("orbit_kms", orbit)
+            .set("ratio", ratio)
+            .build(),
+        None => Json::Null,
+    };
+    Json::obj()
+        .set("level", level)
+        .set("t", arr(p.t.iter().copied()))
+        .set("t_unit", p.t_unit)
+        .set("len_unit", p.len_unit)
+        .set("frame", p.frame)
+        .set("tracks", tracks)
+        .set("facts", facts_json(&p.facts))
+        .set("series", series.build())
+        .set("hubble", hubble)
+        .set("model", p.model)
+        .set("kind", p.kind)
+        .build()
+}
+
+/// Six significant figures: the film draws these, so full precision is wasted bytes.
+fn sig6(j: Json) -> Json {
+    match j {
+        Json::Num(x) if x.is_finite() && x != 0.0 => {
+            let p = 10f64.powi(5 - x.abs().log10().floor() as i32);
+            Json::Num((x * p).round() / p)
+        }
+        Json::Arr(v) => Json::Arr(v.into_iter().map(sig6).collect()),
+        Json::Obj(v) => Json::Obj(v.into_iter().map(|(k, x)| (k, sig6(x))).collect()),
+        x => x,
+    }
+}
+
+fn stage_json(s: &zoom::Stage) -> Json {
+    let id_or_null = |x: Option<&str>| x.map(|v| Json::Str(v.into())).unwrap_or(Json::Null);
+    let spans = s
+        .spans
+        .iter()
+        .map(|x| {
+            Json::obj()
+                .set("row", x.row)
+                .set("id", x.id.as_str())
+                .set("from", x.from)
+                .set("to", x.to)
+                .build()
+        })
+        .collect();
+    let marks = s
+        .marks
+        .iter()
+        .map(|x| {
+            Json::obj()
+                .set("row", x.row)
+                .set("id", x.id.as_str())
+                .set("t", x.t)
+                .build()
+        })
+        .collect();
+    let moons = s
+        .moons
+        .iter()
+        .map(|m| {
+            Json::obj()
+                .set("id", m.id)
+                .set("name", m.name)
+                .set("parent", m.parent)
+                .set("a", m.a)
+                .set("radius", m.radius)
+                .set("parent_radius", m.parent_radius)
+                .set("period_d", m.period_d)
+                .set("rate", m.rate)
+                .set("phase", m.phase)
+                .set(
+                    "e1",
+                    Json::Arr(m.e1.iter().map(|&x| Json::from(x)).collect()),
+                )
+                .set(
+                    "e2",
+                    Json::Arr(m.e2.iter().map(|&x| Json::from(x)).collect()),
+                )
+                .build()
+        })
+        .collect();
+    sig6(with(
+        motion_json(s.id, &s.path),
+        Json::obj()
+            .set("id", s.id)
+            .set("centre", id_or_null(s.centre))
+            .set("focus", id_or_null(s.focus))
+            .set("unit_m", s.unit_m)
+            .set("unit_yr", s.unit_yr)
+            .set("now", s.now)
+            .set("spans", Json::Arr(spans))
+            .set("marks", Json::Arr(marks))
+            .set("moons", Json::Arr(moons))
+            .build(),
+    ))
 }
 
 fn model_arg(a: &Args) -> Res<cosmo::Model> {
@@ -1766,6 +2449,53 @@ pub const OPS: &[(&str, &str)] = &[
         "gw.chirp",
         "Compact-binary inspiral waveform at quadrupole order",
     ),
+    ("galaxy.model", "Parameters of the procedural galaxy"),
+    (
+        "galaxy.density",
+        "Star density and arm strength at a point in the galaxy",
+    ),
+    ("galaxy.sector", "Every star near a point, nearest first"),
+    (
+        "galaxy.system",
+        "One star with its planets and surface clock rate",
+    ),
+    ("galaxy.find", "Nearest star of a given sort"),
+    (
+        "sky.sights",
+        "Real pictures of the sky: where each one is, how wide and how far",
+    ),
+    (
+        "ship.step",
+        "Advance the explorer's ship one frame under its warp rule",
+    ),
+    (
+        "ship.trip",
+        "The explorer's warp to a target: a smooth zoom and pan, sampled",
+    ),
+    (
+        "universe.near",
+        "Galaxies near a point, real and drawn, nearest first",
+    ),
+    (
+        "universe.galaxy",
+        "One galaxy's place, orientation and shape",
+    ),
+    (
+        "universe.exit",
+        "Where the explorer sends you after falling into a black hole (a rule, not physics)",
+    ),
+    (
+        "galaxy.landmarks",
+        "Real named objects placed in the galaxy model's frame",
+    ),
+    (
+        "motion.path",
+        "How the planets, the Sun, the Local Group and the universe move over time",
+    ),
+    (
+        "motion.zoom",
+        "One zoom from a point on the Earth to the expanding universe: seven stages with who is where, and for how long",
+    ),
     ("scenarios", "Worked comparisons across the universe"),
 ];
 
@@ -1785,6 +2515,9 @@ mod tests {
             r#"{"op":"sr.compose","u":0.5,"v":0.5}"#,
             r#"{"op":"sr.boost","beta":0.5,"events":[[1,0],[0,1]]}"#,
             r#"{"op":"sr.rocket","distance_ly":4.2,"n":10}"#,
+            r#"{"op":"ship.step","x_ly":0,"y_ly":0,"z_ly":0,"fx":1,"fy":0,"fz":0,"throttle":0.5,"dt":0.016}"#,
+            r#"{"op":"sky.sights"}"#,
+            r#"{"op":"ship.trip","distance_ly":1000,"from_scale_ly":50000,"to_scale_ly":0.05,"n":20}"#,
             r#"{"op":"sr.twin","beta":0.8,"distance_ly":4}"#,
             r#"{"op":"clock.rate","body":"earth","motion":"circular","altitude_m":400000}"#,
             r#"{"op":"clock.profile","body":"sun","n":10}"#,
@@ -1819,12 +2552,46 @@ mod tests {
             r#"{"op":"hawking.evaporate","mass_kg":1e11,"n":10}"#,
             r#"{"op":"unruh.temperature","accel":9.8}"#,
             r#"{"op":"gw.chirp","m1":10,"m2":10,"cycles":10}"#,
+            r#"{"op":"galaxy.model"}"#,
+            r#"{"op":"galaxy.where","x_ly":26700,"y_ly":0}"#,
+            r#"{"op":"galaxy.sector","x_ly":26700,"y_ly":0,"z_ly":0,"radius_ly":30}"#,
+            r#"{"op":"galaxy.system","id":"core","from_x_ly":26700,"from_y_ly":0}"#,
+            r#"{"op":"galaxy.find","x_ly":26700,"y_ly":0,"kind":"black_hole","max_radius_ly":800}"#,
+            r#"{"op":"galaxy.landmarks"}"#,
+            r#"{"op":"universe.near","x_ly":0,"y_ly":0,"radius_ly":10000000}"#,
+            r#"{"op":"universe.galaxy","id":"m31"}"#,
+            r#"{"op":"universe.exit","galaxy":"milky_way","id":"core"}"#,
+            r#"{"op":"motion.path","level":"planets","galactic":true,"n":20}"#,
+            r#"{"op":"motion.zoom"}"#,
         ];
         for r in reqs {
             let out = handle(r);
             assert!(out.starts_with(r#"{"ok":true"#), "{r} → {out}");
         }
         assert_eq!(reqs.len(), super::OPS.len());
+    }
+
+    #[test]
+    fn galaxy_ops_reach_other_galaxies_and_the_sun() {
+        let sun = handle(r#"{"op":"galaxy.system","id":"sol"}"#);
+        assert!(sun.contains(r#""Earth""#), "{sun}");
+        let m31 =
+            handle(r#"{"op":"galaxy.sector","galaxy":"m31","x_ly":54000,"y_ly":0,"radius_ly":20}"#);
+        let mw = handle(r#"{"op":"galaxy.sector","x_ly":54000,"y_ly":0,"radius_ly":20}"#);
+        assert!(m31.starts_with(r#"{"ok":true"#) && m31 != mw);
+        let away = handle(r#"{"op":"galaxy.system","galaxy":"m31","id":"sol"}"#);
+        assert!(away.starts_with(r#"{"ok":false"#));
+        let star = handle(r#"{"op":"universe.exit","id":"sol"}"#);
+        assert!(star.starts_with(r#"{"ok":false"#));
+    }
+
+    #[test]
+    fn the_sun_level_can_carry_the_galaxy() {
+        let still = handle(r#"{"op":"motion.path","level":"sun","n":20}"#);
+        let moving = handle(r#"{"op":"motion.path","level":"sun","moving":true,"n":20}"#);
+        assert!(moving.starts_with(r#"{"ok":true"#), "{moving}");
+        assert!(moving.contains(r#""id":"centre""#));
+        assert!(!still.contains(r#""id":"centre""#));
     }
 
     #[test]

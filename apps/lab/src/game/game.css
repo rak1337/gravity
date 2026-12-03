@@ -1,0 +1,383 @@
+/* Perihelion fills the window: the inked field below, the comet's canvas over it, and the words on top in the
+   landing page's book face, with gold for what you are after. */
+
+.pf {
+  --ink: #eef3ff;
+  --ink-2: rgba(226, 234, 255, 0.82);
+  --ink-3: rgba(200, 214, 255, 0.56);
+  --gold: #ffcc5c;
+  --foam: #ccf4ec;
+  --magenta: #e43870;
+  --glass: rgba(12, 20, 58, 0.55);
+  --edge: rgba(150, 180, 255, 0.2);
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --book: 'Literata Variable', Georgia, serif;
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  overflow: clip;
+  background: #04071a;
+  color: var(--ink-2);
+  font-family: var(--book);
+  user-select: none;
+}
+
+.pf-view {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+}
+.pf-playing .pf-view {
+  cursor: none;
+}
+.pf-view canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+/* a soft shade behind the title so the words hold over the field */
+.pf:has(.pf-menu) .pf-view::after,
+.pf:has(.pf-over) .pf-view::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgba(4, 7, 26, 0.78), rgba(4, 7, 26, 0.42) 42%, transparent 70%);
+}
+.pf:has(.pf-over) .pf-view::after {
+  background: radial-gradient(ellipse at 50% 50%, rgba(4, 7, 26, 0.72), rgba(4, 7, 26, 0.35) 70%);
+}
+
+.pf-b {
+  font: inherit;
+  font-size: 15px;
+  color: var(--ink);
+  background: var(--glass);
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  padding: 10px 20px;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  transition:
+    background-color 160ms var(--ease),
+    border-color 160ms var(--ease),
+    transform 120ms var(--ease);
+}
+@media (hover: hover) {
+  .pf-b:hover {
+    background: rgba(26, 36, 120, 0.6);
+    border-color: rgba(170, 200, 255, 0.4);
+  }
+  .pf-b-main:hover {
+    background: #ffdc8a;
+    border-color: #ffdc8a;
+  }
+}
+.pf-b:active {
+  transform: scale(0.97);
+}
+.pf-b:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+}
+.pf-b-main {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: #12183f;
+  font-weight: 600;
+  box-shadow:
+    0 0 0 4px rgba(255, 204, 92, 0.12),
+    0 6px 28px rgba(255, 180, 60, 0.28);
+}
+.pf-b-small {
+  font-size: 13px;
+  padding: 6px 13px;
+}
+.pf kbd {
+  font: inherit;
+  font-size: 11px;
+  font-weight: 400;
+  margin-left: 6px;
+  color: var(--ink-3);
+}
+.pf-b-main kbd {
+  color: rgba(18, 24, 63, 0.58);
+}
+/* a key hint means nothing under a finger */
+@media (pointer: coarse) {
+  .pf kbd {
+    display: none;
+  }
+}
+
+/* the title, over the comet circling home */
+.pf-menu {
+  position: absolute;
+  left: clamp(16px, 7vw, 104px);
+  top: 50%;
+  transform: translateY(-50%);
+  max-width: 430px;
+  animation: pf-in 700ms var(--ease) both;
+}
+.pf-menu h1 {
+  margin: 0;
+  font-size: clamp(48px, 8.5vw, 92px);
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  line-height: 0.95;
+  color: var(--ink);
+  text-shadow: 0 0 40px rgba(74, 150, 255, 0.35);
+}
+.pf-lede {
+  margin: 18px 0 28px;
+  font-size: 18px;
+  line-height: 1.5;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+.pf-go {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.pf-keys {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 7px 18px;
+  margin: 34px 0 0;
+  font-size: 14px;
+}
+.pf-keys dt {
+  color: var(--ink);
+}
+.pf-keys dd {
+  margin: 0;
+  color: var(--ink-3);
+}
+.pf-best-menu {
+  margin: 22px 0 0;
+  font-size: 14px;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+
+/* in flight */
+.pf-top {
+  position: absolute;
+  top: 16px;
+  left: 22px;
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  pointer-events: none;
+}
+.pf-score {
+  font-size: 30px;
+  font-weight: 500;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 18px rgba(74, 150, 255, 0.35);
+}
+.pf-combo {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--gold);
+  text-shadow: 0 0 14px rgba(255, 190, 70, 0.5);
+  animation: pf-bump 380ms var(--ease) both;
+}
+.pf-best {
+  font-size: 13px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.pf-corner {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  display: flex;
+  gap: 6px;
+}
+.pf-foot {
+  position: absolute;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  pointer-events: none;
+}
+.pf-lives {
+  display: flex;
+  gap: 6px;
+}
+.pf-lives i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(170, 200, 255, 0.35);
+  transition:
+    background-color 300ms var(--ease),
+    box-shadow 300ms var(--ease);
+}
+.pf-lives i.on {
+  background: var(--foam);
+  box-shadow: 0 0 10px rgba(120, 220, 255, 0.7);
+}
+.pf-fuel {
+  width: 180px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(150, 180, 255, 0.16);
+  overflow: hidden;
+}
+.pf-fuel i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #2c8bd8, var(--foam));
+  box-shadow: 0 0 10px rgba(120, 220, 255, 0.6);
+  transform-origin: left;
+}
+.pf-fuel i.pf-low {
+  background: var(--magenta);
+}
+
+.pf-note {
+  position: absolute;
+  top: 18%;
+  left: 50%;
+  margin: 0;
+  translate: -50% 0;
+  font-size: 19px;
+  font-style: italic;
+  color: var(--ink);
+  white-space: nowrap;
+  text-shadow: 0 0 18px rgba(4, 7, 26, 0.9);
+  pointer-events: none;
+  animation: pf-note 2800ms var(--ease) both;
+}
+@keyframes pf-note {
+  0% {
+    opacity: 0;
+    translate: -50% 6px;
+  }
+  10% {
+    opacity: 1;
+    translate: -50% 0;
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.pf-pause,
+.pf-over {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  text-align: center;
+  gap: 14px;
+  padding: 16px;
+  cursor: default;
+  animation: pf-fade 260ms var(--ease) both;
+}
+.pf-pause {
+  background: rgba(4, 7, 26, 0.5);
+  backdrop-filter: blur(6px);
+}
+.pf-pause h2,
+.pf-over h2 {
+  margin: 0;
+  font-size: 34px;
+  font-weight: 500;
+  font-style: italic;
+  color: var(--ink);
+}
+.pf-final {
+  margin: 0;
+  font-size: clamp(56px, 10vw, 96px);
+  line-height: 1;
+  font-weight: 500;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 40px rgba(255, 190, 70, 0.35);
+}
+.pf-sum {
+  margin: 0 0 10px;
+  font-size: 16px;
+  color: var(--ink-2);
+}
+.pf-over .pf-go,
+.pf-pause .pf-go {
+  justify-content: center;
+}
+.pf-fail {
+  position: absolute;
+  inset: auto 20px 20px;
+  color: var(--magenta);
+}
+
+@keyframes pf-in {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
+}
+@keyframes pf-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes pf-bump {
+  from {
+    scale: 1.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pf-menu,
+  .pf-pause,
+  .pf-over,
+  .pf-combo {
+    animation: none;
+  }
+  .pf-note {
+    animation-name: pf-fade;
+  }
+}
+@media (max-width: 640px) {
+  .pf-menu {
+    top: auto;
+    bottom: 28px;
+    right: 16px;
+    transform: none;
+  }
+  .pf-keys {
+    display: none;
+  }
+  /* clear of the corner buttons: the best score drops under the score */
+  .pf-top {
+    left: 16px;
+    max-width: calc(100vw - 190px);
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .pf:has(.pf-menu) .pf-view::after {
+    background: linear-gradient(0deg, rgba(4, 7, 26, 0.85), rgba(4, 7, 26, 0.4) 50%, transparent 75%);
+  }
+  .pf-best,
+  .pf-note {
+    font-size: 16px;
+  }
+  .pf-note {
+    white-space: normal;
+    width: calc(100vw - 32px);
+    text-align: center;
+  }
+}

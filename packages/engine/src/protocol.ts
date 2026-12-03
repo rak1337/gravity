@@ -72,6 +72,36 @@ export interface Leg {
 
 type Labelled = { model: string; kind: Evidence }
 
+/** A galaxy: place and axes in the Milky Way's frame (ly), and the shape of its model. */
+export interface GalaxyInfo {
+  id: string
+  name: string
+  shape: 'spiral' | 'elliptical' | 'irregular'
+  /** Catalogued, or drawn by the generator. */
+  real: boolean
+  pos: [number, number, number]
+  e1: [number, number, number]
+  e2: [number, number, number]
+  normal: [number, number, number]
+  distance_ly: number
+  scale_length_ly: number
+  scale_height_ly: number
+  radius_ly: number
+  bulge_ly: number
+  bulge_boost: number
+  arms: number
+  pitch_deg: number
+  arm_contrast: number
+  r0_ly: number
+  n0_per_ly3: number
+  core_mass_solar: number
+  core_spin: number
+  /** Whether that central black hole is measured; otherwise the model assumes one. */
+  core_known: boolean
+  what: string
+  source: string
+}
+
 export interface Ops {
   capabilities: [{}, { version: string; ops: { op: string; about: string }[] }]
   constants: [{}, { key: string; value: number; unit: string; note: string }[]]
@@ -628,6 +658,282 @@ export interface Ops {
       freq: number[]
     },
   ]
+  'galaxy.model': [
+    { galaxy?: string },
+    Labelled & {
+      seed: number
+      cell_ly: number
+      scale_length_ly: number
+      scale_height_ly: number
+      radius_ly: number
+      bulge_ly: number
+      bulge_boost: number
+      arms: number
+      pitch_deg: number
+      arm_contrast: number
+      r0_ly: number
+      n0_per_ly3: number
+      core_id: string
+      core_mass_solar: number
+      core_spin: number
+      density_here: number
+    },
+  ]
+  'galaxy.where': [
+    { galaxy?: string; x_ly: number; y_ly: number; z_ly?: number },
+    Labelled & { r_core_ly: number; radius_ly: number; z_ly: number; per_ly3: number; arm: number; region: string },
+  ]
+  'galaxy.sector': [
+    { galaxy?: string; x_ly: number; y_ly: number; z_ly?: number; radius_ly?: number; max?: number },
+    Labelled & {
+      count: number
+      truncated: boolean
+      center: number[]
+      /** The radius used: smaller than asked where stars are dense. */
+      radius_ly: number
+      asked_radius_ly: number
+      id: string[]
+      name: string[]
+      x: number[]
+      y: number[]
+      z: number[]
+      /** 0 star, 1 white dwarf, 2 neutron star, 3 black hole. */
+      kind: number[]
+      /** Bit 1: pulsar. Bit 2: accreting. */
+      flags: number[]
+      mass: number[]
+      temp: number[]
+      lum: number[]
+      radius: number[]
+      kinds: string
+    },
+  ]
+  'galaxy.landmarks': [
+    Record<string, never>,
+    Labelled & {
+      /** The Sun's place in the model's frame, ly. */
+      sun: number[]
+      landmarks: {
+        id: string
+        name: string
+        kind: 'star' | 'white_dwarf' | 'neutron_star' | 'black_hole' | 'cluster' | 'nebula'
+        what: string
+        l_deg: number
+        b_deg: number
+        distance_ly: number
+        x: number
+        y: number
+        z: number
+        r_core_ly: number
+        region: string
+        mass_solar: number | null
+        /** An id in the bodies catalogue, where there is one. */
+        body: string | null
+        source: string
+      }[]
+    },
+  ]
+  'galaxy.system': [{ galaxy?: string; id: string; from_x_ly?: number; from_y_ly?: number; from_z_ly?: number }, GalaxySystem & { distance_ly?: number }]
+  'galaxy.find': [
+    {
+      galaxy?: string
+      x_ly: number
+      y_ly: number
+      z_ly?: number
+      kind?: StarKind | 'any' | 'star' | 'pulsar' | 'temperate'
+      max_radius_ly?: number
+      exclude?: string
+    },
+    Labelled &
+      (
+        | { found: false }
+        | {
+            found: true
+            id: string
+            name: string
+            star_kind: StarKind
+            x: number
+            y: number
+            z: number
+            distance_ly: number
+            cubes_searched: number
+          }
+      ),
+  ]
+  /** One frame of the explorer's ship under its warp rule: speed set by the nearest galaxy's edge. */
+  'ship.step': [
+    { x_ly: number; y_ly: number; z_ly: number; vx?: number; vy?: number; vz?: number; fx: number; fy: number; fz: number; throttle?: number; boost?: number; dt: number },
+    Labelled & {
+      x_ly: number
+      y_ly: number
+      z_ly: number
+      vx: number
+      vy: number
+      vz: number
+      speed_ly_s: number
+      /** The same speed as a multiple of c. */
+      speed_c: number
+      cruise_ly_s: number
+      scale_ly: number
+      inside: boolean
+      /** The galaxy that sets the scale, or '' far from every galaxy. */
+      galaxy: string
+      galaxy_name: string
+      /** Distance from that galaxy's centre, or -1. */
+      centre_ly: number
+    },
+  ]
+  /** The explorer's warp to a target: a smooth zoom and pan from one scale to another, sampled. */
+  'ship.trip': [
+    { distance_ly: number; from_scale_ly: number; to_scale_ly: number; n?: number },
+    Labelled & { distance_ly: number; duration_s: number; path: number; t: number[]; x: number[]; w: number[]; v: number[] },
+  ]
+  /** Real pictures of the sky: where each one is, how it is framed, how far its subject is. */
+  'sky.sights': [
+    Record<string, never>,
+    Labelled & {
+      /** Unit vectors, ICRS. */
+      galaxy_centre: number[]
+      galaxy_north: number[]
+      sights: {
+        id: string
+        name: string
+        kind: 'nebula' | 'cluster' | 'remnant' | 'galaxy' | 'collision' | 'lens' | 'deep'
+        what: string
+        ra_deg: number
+        dec_deg: number
+        l_deg: number
+        b_deg: number
+        width_deg: number
+        height_deg: number
+        /** How far north lies to the left of the picture's vertical. */
+        rotation_deg: number
+        /** How long the light has travelled, where it is published. */
+        distance_ly: number | null
+        /** Width at the subject, where flat space is good enough. */
+        across_ly: number | null
+        by: 'hubble' | 'webb' | 'eso' | 'survey'
+        credit: string
+        /** The original's size; 0 for a survey field. */
+        width_px: number
+        height_px: number
+        /** The picture this is another telescope's view of. */
+        of: string | null
+      }[]
+    },
+  ]
+  'universe.near': [
+    { x_ly: number; y_ly: number; z_ly?: number; radius_ly?: number; max?: number },
+    Labelled & { count: number; truncated: boolean; center: number[]; radius_ly: number; galaxies: GalaxyInfo[] },
+  ]
+  'universe.galaxy': [{ id: string; from_x_ly?: number; from_y_ly?: number; from_z_ly?: number }, GalaxyInfo]
+  'universe.exit': [
+    { galaxy?: string; id: string },
+    Labelled & {
+      galaxy: GalaxyInfo
+      /** Landing point in the new galaxy's own frame. */
+      x_ly: number
+      y_ly: number
+      z_ly: number
+      jump_ly: number
+      /** Always true: the exit is a rule of the explorer, not physics. */
+      invented: true
+    },
+  ]
+  'motion.path': [
+    {
+      level: MotionLevel
+      /** Start and end of the window, in the level's time unit (years, Myr or Gyr from now; Gyr after the Big Bang for the universe). */
+      from?: number
+      to?: number
+      n?: number
+      /** Planets only: carry the orbits along the Sun's motion through the galaxy. */
+      galactic?: boolean
+      /** The Sun only: carry the galaxy along its fall towards Andromeda, so the centre moves too. */
+      moving?: boolean
+      now_yr?: number
+      z_marks?: number[]
+    },
+    Labelled & MotionPath,
+  ]
+  'motion.zoom': [
+    CosmoArgs & {
+      /** Calendar year for "now"; default 2026.9. */
+      now_yr?: number
+      /** Latitude of the point on the ground that starts the zoom; default 45. */
+      lat_deg?: number
+    },
+    Labelled & { stages: ZoomStage[] },
+  ]
+}
+
+export type MotionLevel = 'planets' | 'sun' | 'local_group' | 'universe'
+
+export interface MotionTrack {
+  id: string
+  name: string
+  x: number[]
+  y: number[]
+  z: number[]
+  /** Distance from the level's centre. */
+  r: number[]
+  facts: Record<string, number | null>
+  series: Record<string, number[]>
+}
+
+export interface MotionPath {
+  level: MotionLevel
+  t: number[]
+  t_unit: 'yr' | 'Myr' | 'Gyr'
+  len_unit: 'AU' | 'kpc' | 'Gly'
+  frame: string
+  tracks: MotionTrack[]
+  facts: Record<string, number | null>
+  series: Record<string, number[]>
+  /** H0 across the system, its orbital speed, and their ratio; null for the universe itself. */
+  hubble: { flow_kms: number; orbit_kms: number; ratio: number } | null
+}
+
+export type ZoomStageId = 'earth' | 'planets' | 'neighbours' | 'galaxy' | 'local_group' | 'flow' | 'universe'
+
+/** One scale of the zoom: a path in its own units, plus who holds each stretch of time. */
+export interface ZoomStage extends Omit<MotionPath, 'level' | 't_unit' | 'len_unit'> {
+  id: ZoomStageId
+  level: ZoomStageId
+  t_unit: 'd' | 'yr' | 'kyr' | 'Myr' | 'Gyr'
+  len_unit: 'km' | 'AU' | 'pc' | 'kpc' | 'Mpc' | 'Gly'
+  /** Track the camera rides with; null is the frame's origin. */
+  centre: string | null
+  /** Track that stands for the previous, smaller stage; null is the origin. */
+  focus: string | null
+  /** Metres per length unit, years per time unit. */
+  unit_m: number
+  unit_yr: number
+  /** Today, in this stage's time. */
+  now: number
+  spans: { row: string; id: string; from: number; to: number }[]
+  marks: { row: string; id: string; t: number }[]
+  /** Major moons on circular orbits (planets stage only): place = planet + a·(cos θ·e1 + sin θ·e2),
+   *  θ = phase + rate·(t − now). Starting phases are spread out, not ephemeris positions. */
+  moons: ZoomMoon[]
+  model: string
+  kind: Evidence
+}
+
+export interface ZoomMoon {
+  id: string
+  name: string
+  parent: string
+  /** Orbit radius, moon radius and planet radius, in the stage's length unit. */
+  a: number
+  radius: number
+  parent_radius: number
+  period_d: number
+  /** Radians per stage time unit. */
+  rate: number
+  phase: number
+  e1: [number, number, number]
+  e2: [number, number, number]
 }
 
 /** A measurement of a·(γ − 1) + b·(β − 1) = value ± sigma. */
@@ -666,3 +972,47 @@ export interface CosmoPoint extends Labelled {
 export type Op = keyof Ops
 export type RequestOf<O extends Op> = Ops[O][0]
 export type ResultOf<O extends Op> = Ops[O][1]
+
+export type StarKind = 'star' | 'white_dwarf' | 'neutron_star' | 'black_hole'
+export type PlanetKind = 'lava' | 'rocky' | 'ocean' | 'ice' | 'ice_giant' | 'gas_giant'
+
+export interface GalaxySystem {
+  model: string
+  kind: Evidence
+  id: string
+  name: string
+  star_kind: StarKind
+  class: string
+  x: number
+  y: number
+  z: number
+  mass_solar: number
+  initial_mass_solar: number
+  age_gyr: number
+  temperature_k: number
+  luminosity_solar: number
+  radius_solar: number
+  radius_m: number
+  rs_m: number
+  spin: number
+  accreting: boolean
+  pulsar: boolean
+  period_s: number
+  seed: number
+  surface: RateInfo | null
+  planets: {
+    name: string[]
+    kind: PlanetKind[]
+    a_au: number[]
+    period_yr: number[]
+    phase: number[]
+    mass_earth: number[]
+    radius_earth: number[]
+    albedo: number[]
+    temperature_k: number[]
+    rings: boolean[]
+    tilt_deg: number[]
+    day_h: number[]
+    seed: number[]
+  }
+}

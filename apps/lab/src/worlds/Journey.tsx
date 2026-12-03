@@ -11,6 +11,7 @@ import { Tex } from '../lib/ui.tsx'
 import { lerp, niceStep, sample, type Rocket } from '../labs/journey/track.ts'
 import { Chart } from '../shell/Chart.tsx'
 import { INKS } from '../shell/inks.ts'
+import { PRINT, inkHalo, inkOrb } from '../lib/ink2d.ts'
 import { Chip, Evidence, Guide, Line, Modes, Now, Play, Problem, Slider, Stage, Tools } from '../shell/kit.tsx'
 
 type Scene = 'voyage' | 'map' | 'twin'
@@ -226,12 +227,9 @@ export default function Journey() {
 
 // ── shared drawing ──
 
+/** A glow in stepped rings of ink, the way the prints draw light. */
 function glow(g: CanvasRenderingContext2D, x: number, y: number, rad: number, c: Rgb, a: number) {
-  const gr = g.createRadialGradient(x, y, 0, x, y, rad)
-  gr.addColorStop(0, css(c, a))
-  gr.addColorStop(1, css(c, 0))
-  g.fillStyle = gr
-  g.fillRect(x - rad, y - rad, rad * 2, rad * 2)
+  inkHalo(g, x, y, 0, rad, c, a * 0.9, rad > 20 ? 5 : 3)
 }
 
 function label(g: CanvasRenderingContext2D, text: string, x: number, y: number, ink: Rgb = INKS.mid, a = 0.85) {
@@ -285,14 +283,7 @@ function VoyageView({ R, p, place }: { R: Rocket | null; p: number; place: strin
     glow(g, xR, y0, 52 * tw, INKS.warm, 0.45)
     glow(g, xR, y0, 10, [255, 250, 240], 1)
     glow(g, xL, y0, 38, INKS.cool, 0.35)
-    const eg = g.createRadialGradient(xL - 4, y0 - 4, 1, xL, y0, 11)
-    eg.addColorStop(0, '#cfe4ff')
-    eg.addColorStop(0.5, '#4d86d8')
-    eg.addColorStop(1, '#0c1d3b')
-    g.fillStyle = eg
-    g.beginPath()
-    g.arc(xL, y0, 11, 0, Math.PI * 2)
-    g.fill()
+    inkOrb(g, xL, y0, 11, [PRINT.navy, PRINT.cobalt, PRINT.azure, PRINT.teal, PRINT.foam], -0.6, -0.6)
     label(g, 'Earth', xL, y0 + 40)
     label(g, place, xR - (narrow ? 10 : 0), y0 + 40)
     if (!R) return

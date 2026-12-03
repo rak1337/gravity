@@ -77,10 +77,16 @@ const COMPOSITE = `#version 300 es
 precision highp float;
 in vec2 uv; uniform sampler2D hdr; uniform sampler2D bloom; uniform float exposure; uniform float bloomk;
 uniform float vignette; uniform float time; uniform float tonemap; uniform vec2 res;
-uniform sampler2D eye; uniform float adapt; uniform float key; out vec4 o;
+uniform sampler2D eye; uniform float adapt; uniform float key; uniform float black; uniform float grade; out vec4 o;
 vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
 void main(){
   vec3 h = texture(hdr, uv).rgb;
+  vec2 q0 = uv - 0.5;
+  if (grade > 0.0) {
+    // a lens's lateral colour: red and blue land a little apart toward the edges of the frame
+    vec2 ca = q0 * dot(q0, q0) * 0.012 * grade;
+    h = vec3(texture(hdr, uv - ca).r, h.g, texture(hdr, uv + ca).b);
+  }
   if (any(isnan(h)) || any(isinf(h))) h = vec3(0.0);
   vec3 c = h + bloomk * texture(bloom, uv).rgb;
   if (adapt > 0.0) {
@@ -88,13 +94,57 @@ void main(){
     c *= mix(1.0, clamp(key / avg, 1.0 / 8192.0, 2.0), adapt);
   }
   c *= exposure;
+  // a soft black point: faint light rolls off to black instead of lifting the shadows to grey
+  if (black > 0.0) c = c * c / (c + black);
   c = tonemap > 0.5 ? aces(c) : clamp(c, 0.0, 1.0);
-  vec2 q = uv - 0.5; q.x *= res.x / res.y;
+  vec2 q = q0; q.x *= res.x / res.y;
   c *= mix(1.0, smoothstep(1.25, 0.25, length(q)), vignette);
+  if (grade > 0.0) {
+    // Film print: mids warmed toward amber, shadows pressed to a clean black, highlights left white.
+    vec3 warm = pow(c, vec3(0.94, 1.02, 1.16));
+    vec3 s = warm * warm * (3.0 - 2.0 * warm);
+    c = mix(c, mix(warm, s, 0.45), grade);
+  }
   c = pow(c, vec3(1.0 / 2.2));
   float n = fract(sin(dot(gl_FragCoord.xy + fract(time) * 61.0, vec2(12.9898, 78.233))) * 43758.5453);
+  if (grade > 0.0) {
+    // grain: strongest in the mid-tones, as in a print, and new every frame
+    float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    float m = fract(sin(dot(gl_FragCoord.xy * 0.71 + fract(time * 1.7) * 113.0, vec2(39.346, 11.135))) * 24634.6345);
+    c += (m - 0.5) * 0.07 * grade * (0.25 + l * (1.0 - l) * 3.0);
+  }
   o = vec4(c + (n - 0.5) / 255.0, 1.0);
 }`
+
+// History blend for progressive scenes: the new frame is mixed into the running average with
+// weight w (1 starts afresh), and a plain copy for upsampling it to the present target.
+const BLEND = `#version 300 es
+precision highp float;
+in vec2 uv; uniform sampler2D cur; uniform sampler2D prev; uniform float w; out vec4 o;
+// reprojection for a scene at infinity: where this pixel's direction fell in the last frame's view
+uniform int rp; uniform vec3 cR, cU, cF, pR, pU, pF; uniform vec2 cT, pT;
+void main(){
+  vec4 c = texture(cur, uv);
+  if (any(isnan(c)) || any(isinf(c))) c = vec4(0.0);
+  vec2 q = uv;
+  float k = w;
+  if (rp == 1 && k < 1.0) {
+    vec2 n = uv * 2.0 - 1.0;
+    vec3 d = cR * n.x * cT.x + cU * n.y * cT.y + cF;
+    float z = dot(d, pF);
+    if (z <= 1e-4) k = 1.0;
+    else {
+      q = vec2(dot(d, pR) / (z * pT.x), dot(d, pU) / (z * pT.y)) * 0.5 + 0.5;
+      if (any(lessThan(q, vec2(0.0))) || any(greaterThan(q, vec2(1.0)))) k = 1.0;
+    }
+  }
+  o = k >= 1.0 ? c : mix(texture(prev, q), c, k);
+}`
+
+const COPY = `#version 300 es
+precision highp float;
+in vec2 uv; uniform sampler2D src; out vec4 o;
+void main(){ o = texture(src, uv); }`
 
 type Uniform = number | readonly number[] | Float32Array
 
@@ -150,6 +200,12 @@ export class Program {
     if (l !== null) this.gl.uniform1fv(l, v)
     return this
   }
+  /** A `uniform vec4 name[n]` array, four floats to an element. */
+  vec4s(name: string, v: Float32Array) {
+    const l = this.at(name)
+    if (l !== null) this.gl.uniform4fv(l, v)
+    return this
+  }
   int(name: string, v: number) {
     const l = this.at(name)
     if (l !== null) this.gl.uniform1i(l, v)
@@ -181,6 +237,17 @@ export interface Post {
   /** Seconds since the last frame, for the adaptation's easing. */
   dt?: number
   key?: number
+  /** Soft black point after exposure; light well under it fades to black. 0 leaves the shadows alone. */
+  black?: number
+  /** Film grade, 0 to 1: warm print colour, deeper blacks, grain and a little lateral colour. */
+  grade?: number
+}
+
+/** Two camera frames, for reprojecting a history of a scene at infinity: right, up and forward of
+ * each, and tan of the half angles across and up. */
+export interface Reproj {
+  cur: { r: V3; u: V3; f: V3; tx: number; ty: number }
+  prev: { r: V3; u: V3; f: V3; tx: number; ty: number }
 }
 
 /**
@@ -191,11 +258,15 @@ export interface Post {
 export class Stage {
   readonly gl: WebGL2RenderingContext
   readonly float: boolean
-  private vao: WebGLVertexArrayObject
+  readonly vao: WebGLVertexArrayObject
   private down: Program
   private up: Program
   private comp: Program
   private adaptP: Program
+  private blendP: Program
+  private copyP: Program
+  private hist: [Target | null, Target | null] = [null, null]
+  private present: Target | null = null
   private eye: [Target | null, Target | null] = [null, null]
   private eyeFresh = true
   private scene: Target | null = null
@@ -218,6 +289,8 @@ export class Stage {
     this.up = new Program(gl, UP)
     this.comp = new Program(gl, COMPOSITE)
     this.adaptP = new Program(gl, ADAPT)
+    this.blendP = new Program(gl, BLEND)
+    this.copyP = new Program(gl, COPY)
   }
   program(frag: string) {
     const p = new Program(this.gl, frag)
@@ -251,9 +324,25 @@ export class Stage {
   }
   /**
    * Renders one frame. The canvas is sized to (cw, ch) device pixels; the scene renders at
-   * `scale` of that and is upsampled by the post chain.
+   * `scale` of that and is upsampled by the post chain. `after`, if given, draws more into the
+   * HDR scene (still bound) before the post chain, for geometry such as point stars.
+   *
+   * With `accum` (the new frame's weight, 0 to 1], the scene is averaged into a history that
+   * persists between frames, so a noisy, jittered scene converges while the view holds still;
+   * the average is then upsampled to a full-resolution target and `after` draws there, sharp.
    */
-  frame(cw: number, ch: number, scale: number, scene: Program, setup: (p: Program, w: number, h: number) => void, post: Post, time = 0) {
+  frame(
+    cw: number,
+    ch: number,
+    scale: number,
+    scene: Program,
+    setup: (p: Program, w: number, h: number) => void,
+    post: Post,
+    time = 0,
+    after?: (w: number, h: number) => void,
+    accum?: number,
+    reproj?: Reproj,
+  ) {
     const { gl } = this
     if (this.canvas.width !== cw || this.canvas.height !== ch) {
       this.canvas.width = cw
@@ -262,18 +351,57 @@ export class Stage {
     const w = Math.max(16, Math.round(cw * scale))
     const h = Math.max(16, Math.round(ch * scale))
     gl.bindVertexArray(this.vao)
-    this.scene = this.target(w, h, this.scene)
-    this.bind(this.scene, w, h)
-    scene.use()
-    setup(scene, w, h)
-    gl.drawArrays(gl.TRIANGLES, 0, 3)
+    // a converged history (weight 0) is held as it is, and the scene is not drawn at all
+    const hold = accum !== undefined && accum <= 0 && !!this.hist[0]
+    if (!hold) {
+      this.scene = this.target(w, h, this.scene)
+      this.bind(this.scene, w, h)
+      scene.use()
+      setup(scene, w, h)
+      gl.drawArrays(gl.TRIANGLES, 0, 3)
+    }
+    let src: Target = this.scene!
+    if (accum !== undefined) {
+      if (!hold) {
+        // the previous average may be at another resolution; it is resampled, not thrown away
+        const prev = this.hist[0]
+        const next = this.target(w, h, this.hist[1])
+        this.bind(next, w, h)
+        const bp = this.blendP.use().set('w', prev ? Math.min(1, Math.max(accum, 1e-3)) : 1).int('cur', 0).int('prev', 1).int('rp', reproj ? 1 : 0)
+        if (reproj) {
+          const { cur: c, prev: q } = reproj
+          bp.set('cR', [...c.r]).set('cU', [...c.u]).set('cF', [...c.f]).set('cT', [c.tx, c.ty])
+          bp.set('pR', [...q.r]).set('pU', [...q.u]).set('pF', [...q.f]).set('pT', [q.tx, q.ty])
+        }
+        gl.activeTexture(gl.TEXTURE0)
+        gl.bindTexture(gl.TEXTURE_2D, this.scene!.tex)
+        gl.activeTexture(gl.TEXTURE1)
+        gl.bindTexture(gl.TEXTURE_2D, (prev ?? this.scene!).tex)
+        gl.drawArrays(gl.TRIANGLES, 0, 3)
+        this.hist = [next, prev]
+      }
+      this.present = this.target(cw, ch, this.present)
+      this.bind(this.present, cw, ch)
+      this.copyP.use().int('src', 0)
+      gl.activeTexture(gl.TEXTURE0)
+      gl.bindTexture(gl.TEXTURE_2D, this.hist[0]!.tex)
+      gl.drawArrays(gl.TRIANGLES, 0, 3)
+      src = this.present
+    }
+    if (after) {
+      after(src.w, src.h)
+      gl.disable(gl.BLEND)
+      gl.bindVertexArray(this.vao)
+    }
+    const sceneT = src
 
     // Bloom: a chain of half-resolution downsamples, then upsamples that add each level back.
     const levels = 5
-    let src = this.scene
+    const W = sceneT.w
+    const H = sceneT.h
     for (let i = 0; i < levels; i++) {
-      const lw = Math.max(2, w >> (i + 1))
-      const lh = Math.max(2, h >> (i + 1))
+      const lw = Math.max(2, W >> (i + 1))
+      const lh = Math.max(2, H >> (i + 1))
       this.chainDown[i] = this.target(lw, lh, this.chainDown[i] ?? null)
       this.chainUp[i] = this.target(lw, lh, this.chainUp[i] ?? null)
       this.bind(this.chainDown[i]!, lw, lh)
@@ -305,7 +433,7 @@ export class Stage {
       const rate = this.eyeFresh ? 1 : 1 - Math.exp(-(post.dt ?? 1 / 60) * 2.5)
       this.adaptP.use().set('rate', rate).int('src', 0).int('prev', 1)
       gl.activeTexture(gl.TEXTURE0)
-      gl.bindTexture(gl.TEXTURE_2D, this.scene.tex)
+      gl.bindTexture(gl.TEXTURE_2D, sceneT.tex)
       gl.activeTexture(gl.TEXTURE1)
       gl.bindTexture(gl.TEXTURE_2D, prev.tex)
       gl.drawArrays(gl.TRIANGLES, 0, 3)
@@ -324,28 +452,32 @@ export class Stage {
       .set('res', [cw, ch])
       .set('adapt', adapt)
       .set('key', post.key ?? 0.06)
+      .set('black', post.black ?? 0)
+      .set('grade', post.grade ?? 0)
       .int('hdr', 0)
       .int('bloom', 1)
       .int('eye', 2)
     gl.activeTexture(gl.TEXTURE0)
-    gl.bindTexture(gl.TEXTURE_2D, this.scene.tex)
+    gl.bindTexture(gl.TEXTURE_2D, sceneT.tex)
     gl.activeTexture(gl.TEXTURE1)
     gl.bindTexture(gl.TEXTURE_2D, low.tex)
     gl.activeTexture(gl.TEXTURE2)
-    gl.bindTexture(gl.TEXTURE_2D, (this.eye[0] ?? this.scene).tex)
+    gl.bindTexture(gl.TEXTURE_2D, (this.eye[0] ?? sceneT).tex)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
   }
   /** Frees programs and targets; the context stays usable, since React may mount again on the same canvas. */
   dispose() {
     const { gl } = this
-    for (const p of [...this.progs, this.down, this.up, this.comp, this.adaptP]) p.dispose()
-    for (const t of [this.scene, ...this.chainDown, ...this.chainUp, ...this.eye]) {
+    for (const p of [...this.progs, this.down, this.up, this.comp, this.adaptP, this.blendP, this.copyP]) p.dispose()
+    for (const t of [this.scene, this.present, ...this.hist, ...this.chainDown, ...this.chainUp, ...this.eye]) {
       if (!t) continue
       gl.deleteTexture(t.tex)
       gl.deleteFramebuffer(t.fbo)
     }
     this.progs = []
     this.scene = null
+    this.present = null
+    this.hist = [null, null]
     this.chainDown = []
     this.chainUp = []
     this.eye = [null, null]
@@ -357,6 +489,10 @@ export class Stage {
 export class Governor {
   scale: number
   private avg = 16
+  private since = 0
+  /** A scale that proved too slow, and how long until it may be tried again, ms. */
+  private ceil = Infinity
+  private ceilFor = 0
   constructor(
     private max = 1,
     private min = 0.35,
@@ -364,11 +500,29 @@ export class Governor {
   ) {
     this.scale = max * 0.75
   }
+  /** Adjusts the resolution in steps of a few per cent, at most about once a second, so the
+   * picture never visibly breathes while the frame time wanders. */
   tick(dtMs: number) {
     if (!(dtMs > 0 && dtMs < 500)) return this.scale
-    this.avg = this.avg * 0.9 + dtMs * 0.1
-    if (this.avg > this.budget * 1.2) this.scale = Math.max(this.min, this.scale * 0.94)
-    else if (this.avg < this.budget * 0.7) this.scale = Math.min(this.max, this.scale * 1.03)
+    this.avg = this.avg * 0.95 + dtMs * 0.05
+    this.since += dtMs
+    // a badly slow frame rate may step down sooner; growing back waits longer
+    const slow = this.avg > this.budget * 1.25
+    const fast = this.avg < this.budget * 0.9
+    this.ceilFor -= dtMs
+    if (this.ceilFor <= 0) this.ceil = Infinity
+    if ((slow && this.since > 600) || (fast && this.since > 1800)) {
+      // a step up that turned out too slow is not tried again for a while, so it cannot hunt
+      if (slow && this.since < 4000) {
+        this.ceil = this.scale * 0.99
+        this.ceilFor = 30000
+      }
+      const next = slow ? Math.max(this.min, this.scale * 0.86) : Math.min(this.max, this.ceil, this.scale * 1.1)
+      if (next > this.scale * 1.001 || next < this.scale * 0.999) {
+        this.scale = next
+        this.since = 0
+      }
+    }
     return this.scale
   }
   setMax(max: number) {

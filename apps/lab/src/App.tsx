@@ -3,7 +3,7 @@
 // The longer explanation is a printed sheet that slides over the column when asked. Escape goes back
 // to the list of labs.
 
-import { Sky } from './shell/Sky.tsx'
+import { InkSky } from './shell/InkSky.tsx'
 import { type ComponentType, type LazyExoticComponent, type MouseEvent, Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { reducedMotion } from './lib/hooks.ts'
@@ -24,11 +24,40 @@ const fetchWorld = (w: World) =>
   })
 const views = Object.fromEntries(WORLDS.map((w) => [w.id, lazy(() => fetchWorld(w))])) as Record<string, LazyExoticComponent<ComponentType>>
 
-const Film = lazy(() => import('./film/Film.tsx'))
+/** Full-window views, fetched ahead of the crossing so it never cuts to a blank screen. */
+type Full = ComponentType<{ onLeave: () => void }>
+const loaders: Record<string, () => Promise<{ default: Full }>> = {
+  film: () => import('./film/Film.tsx'),
+  space: () => import('./sky/Sky.tsx'),
+  fly: () => import('./game/Game.tsx'),
+  move: () => import('./move/Move.tsx'),
+}
+const readyFull: Record<string, Full> = {}
+const fetchFull = (id: string) =>
+  loaders[id]!().then((m) => {
+    readyFull[id] = m.default
+    return m
+  })
+const Film = lazy(() => fetchFull('film'))
+const Space = lazy(() => fetchFull('space'))
+const Fly = lazy(() => fetchFull('fly'))
+const Move = lazy(() => fetchFull('move'))
+const FULL = new Set(Object.keys(loaders))
+/** Old addresses for what is now Space. */
+const MOVED: Record<string, string> = { galaxy: 'space', game: 'fly' }
+
+const TITLES: Record<string, string> = {
+  film: 'Gravity: The film',
+  space: 'Gravity: Space',
+  fly: 'Gravity: Perihelion',
+  move: 'Gravity: How we move',
+}
 
 const fromHash = (): Route => {
-  const id = location.hash.replace(/^#\/?/, '').split('?')[0] ?? ''
-  if (id === 'film' || id === 'spacetime') return 'film'
+  const raw = location.hash.replace(/^#\/?/, '').split('?')[0] ?? ''
+  const id = MOVED[raw] ?? raw
+  if (MOVED[raw]) history.replaceState(null, '', `#/${id}`)
+  if (FULL.has(id)) return id
   return byId(id) ? id : 'home'
 }
 
@@ -61,12 +90,13 @@ function portal(apply: () => Promise<void>, x: number, y: number, entering: bool
       const play = (pseudo: string, frames: Keyframe[], duration: number, easing: string) =>
         document.documentElement.animate(frames, { pseudoElement: pseudo, duration, easing, fill: 'both' })
       const o = `${x}px ${y}px`
+      // the new view opens out of what was clicked and settles; the old one recedes a little behind it
       if (entering) {
-        play('::view-transition-new(root)', [{ clipPath: shut, transform: 'scale(.96)', transformOrigin: o }, { clipPath: open, transform: 'none', transformOrigin: o }], 560, IN)
-        play('::view-transition-old(root)', [{ transform: 'none', opacity: 1, transformOrigin: o }, { transform: 'scale(1.25)', opacity: 0.35, transformOrigin: o }], 560, IN)
+        play('::view-transition-new(root)', [{ clipPath: shut, transform: 'scale(.98)', transformOrigin: o }, { clipPath: open, transform: 'none', transformOrigin: o }], 520, SETTLE)
+        play('::view-transition-old(root)', [{ transform: 'none', opacity: 1, transformOrigin: o }, { transform: 'scale(1.06)', opacity: 0.4, transformOrigin: o }], 520, SETTLE)
       } else {
-        play('::view-transition-old(root)', [{ clipPath: open, transform: 'none', transformOrigin: o }, { clipPath: shut, transform: 'scale(.94)', transformOrigin: o }], 380, SETTLE)
-        play('::view-transition-new(root)', [{ transform: 'scale(1.06)', opacity: 0.5, transformOrigin: o }, { transform: 'none', opacity: 1, transformOrigin: o }], 380, SETTLE)
+        play('::view-transition-old(root)', [{ clipPath: open, transform: 'none', transformOrigin: o }, { clipPath: shut, transform: 'scale(.98)', transformOrigin: o }], 340, IN)
+        play('::view-transition-new(root)', [{ transform: 'scale(1.03)', opacity: 0.6, transformOrigin: o }, { transform: 'none', opacity: 1, transformOrigin: o }], 340, IN)
       }
     })
     .catch(() => {})
@@ -94,7 +124,7 @@ export function App() {
   const [guide, setGuide] = useState(guideWasOpen)
   const [sound, setSound] = useState(false)
   const music = useRef<Score | null>(null)
-  const world = route === 'home' || route === 'film' ? null : byId(route)!
+  const world = route === 'home' || FULL.has(route) ? null : byId(route)!
   const routeRef = useRef(route)
   routeRef.current = route
 
@@ -109,16 +139,18 @@ export function App() {
   }, [])
 
   useEffect(() => {
-    document.title = world ? `Gravity: ${world.name}` : routeRef.current === 'film' ? 'Gravity: Spacetime' : 'Gravity'
+    document.title = world
+      ? `Gravity: ${world.name}`
+      : (TITLES[routeRef.current] ?? 'Gravity')
     if (world) markSeen(world.id)
-    if (world || routeRef.current === 'film') return
+    if (world || FULL.has(routeRef.current)) return
     // Fetch every world once the map has settled, so the first crossing does not wait.
     const id = setTimeout(() => WORLDS.forEach((w) => void fetchWorld(w)), 1500)
     return () => clearTimeout(id)
   }, [world, route])
 
   // The film's score in its ambient mood, behind the labs, only when asked for. The film plays its own.
-  const filming = route === 'film'
+  const filming = FULL.has(route)
   useEffect(() => {
     if (!sound || filming) return
     let gone = false
@@ -150,18 +182,20 @@ export function App() {
 
   const go = (to: Route, x: number, y: number) => {
     const w = byId(to)
+    const full = FULL.has(to)
     portal(
       async () => {
         if (w) await fetchWorld(w)
+        if (full) await fetchFull(to)
         flushSync(() => {
-          history.pushState(null, '', w ? `#/${to}` : '#/')
+          history.pushState(null, '', w || full ? `#/${to}` : '#/')
           setRoute(to)
         })
         if (w) await settled()
       },
       x,
       y,
-      !!w,
+      !!w || full,
     )
   }
 
@@ -174,7 +208,7 @@ export function App() {
         setGuide((g) => !g)
       } else if (e.key === 'Escape') {
         if (document.querySelector('.gx-guide[data-open="true"]')) setGuide(false)
-        else if (routeRef.current !== 'home') go('home', innerWidth / 2, innerHeight / 2)
+        else if (routeRef.current !== 'home' && routeRef.current !== 'space') go('home', innerWidth / 2, innerHeight / 2)
       }
     }
     addEventListener('keydown', key)
@@ -187,6 +221,10 @@ export function App() {
     if (world) go('home', e.clientX, e.clientY)
   }
 
+  const FilmView = readyFull.film ?? Film
+  const SpaceView = readyFull.space ?? Space
+  const FlyView = readyFull.fly ?? Fly
+  const MoveView = readyFull.move ?? Move
   const View = world ? (ready[world.id] ?? views[world.id]!) : null
   const guided = !!world && !world.legacy
   const open = guided && guide
@@ -195,13 +233,31 @@ export function App() {
   if (route === 'film')
     return (
       <Suspense fallback={<div className="film" />}>
-        <Film onLeave={() => go('home', innerWidth / 2, innerHeight / 2)} />
+        <FilmView onLeave={() => go('home', innerWidth / 2, innerHeight / 2)} />
+      </Suspense>
+    )
+  if (route === 'space')
+    return (
+      <Suspense fallback={<div style={{ position: 'fixed', inset: 0, background: '#02040e' }} />}>
+        <SpaceView onLeave={() => go('home', innerWidth / 2, innerHeight / 2)} />
+      </Suspense>
+    )
+  if (route === 'fly')
+    return (
+      <Suspense fallback={<div style={{ position: 'fixed', inset: 0, background: '#07060d' }} />}>
+        <FlyView onLeave={() => go('home', innerWidth / 2, innerHeight / 2)} />
+      </Suspense>
+    )
+  if (route === 'move')
+    return (
+      <Suspense fallback={<div style={{ position: 'fixed', inset: 0, background: '#03051a' }} />}>
+        <MoveView onLeave={() => go('home', innerWidth / 2, innerHeight / 2)} />
       </Suspense>
     )
 
   return (
     <div className="gx" data-view={!world ? 'index' : world.legacy ? 'legacy' : 'deck'}>
-      <Sky live={!world} />
+      <InkSky live={!world} />
       <header className="gx-bar">
         <a className="gx-brand" href="#/" onClick={home} aria-label="Gravity: all labs" title="All labs  Esc">
           <img className="gx-mark" src={`${import.meta.env.BASE_URL}mark.svg`} alt="" width={24} height={24} />

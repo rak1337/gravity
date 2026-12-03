@@ -4,7 +4,7 @@
   inset: 0;
   z-index: 50;
   background: #000;
-  color: #eef0f7;
+  color: #e2f0ee;
   font-family: 'Literata Variable', Georgia, serif;
   overflow: hidden;
   cursor: default;
@@ -32,7 +32,7 @@
   font-size: 15px;
   font-style: italic;
   letter-spacing: 0.02em;
-  color: rgba(238, 240, 247, 0.6);
+  color: rgba(226, 240, 238, 0.6);
   text-shadow: 0 0 12px #000;
   animation: film-title 6s cubic-bezier(0.23, 1, 0.32, 1) both;
   pointer-events: none;
@@ -64,14 +64,14 @@
   letter-spacing: inherit;
   line-height: 1;
   color: #f6f3ec;
-  text-shadow: 0 0 60px rgba(143, 184, 255, 0.45), 0 0 4px rgba(0, 0, 0, 0.6);
+  text-shadow: 0 0 60px rgba(74, 150, 255, 0.45), 0 0 4px rgba(0, 0, 0, 0.6);
 }
 .film-card p {
   margin: 0;
   font-size: clamp(16px, 1.6vw, 20px);
   font-style: italic;
   letter-spacing: 0.01em;
-  color: rgba(238, 240, 247, 0.72);
+  color: rgba(226, 240, 238, 0.72);
   text-shadow: 0 0 14px #000;
 }
 
@@ -106,20 +106,20 @@
   display: grid;
   gap: 6px;
   padding-left: 14px;
-  border-left: 1px solid rgba(255, 199, 107, 0.6);
+  border-left: 1px solid rgba(255, 204, 92, 0.6);
   pointer-events: none;
   transition: opacity 0.3s linear;
 }
 .film-read {
   font-size: 16px;
   line-height: 1.45;
-  color: rgba(238, 240, 247, 0.92);
+  color: rgba(226, 240, 238, 0.92);
   text-shadow: 0 0 10px #000;
 }
 .film-src {
   font-size: 13px;
   font-style: italic;
-  color: rgba(238, 240, 247, 0.55);
+  color: rgba(226, 240, 238, 0.55);
 }
 
 .film-gate {
@@ -144,14 +144,14 @@
   font-style: italic;
   letter-spacing: -0.02em;
   line-height: 1;
-  text-shadow: 0 0 40px rgba(143, 184, 255, 0.35);
+  text-shadow: 0 0 40px rgba(74, 150, 255, 0.35);
 }
 .film-gate p {
   margin: 0;
   max-width: 42ch;
   font-size: 17px;
   line-height: 1.5;
-  color: rgba(238, 240, 247, 0.72);
+  color: rgba(226, 240, 238, 0.72);
   text-wrap: balance;
 }
 .film-actions {
@@ -180,23 +180,23 @@
   border: 1px solid #f4f2ec;
 }
 .film-begin:hover {
-  background: #ffc76b;
-  border-color: #ffc76b;
+  background: #ffcc5c;
+  border-color: #ffcc5c;
 }
 .film-quiet {
-  color: rgba(238, 240, 247, 0.85);
+  color: rgba(226, 240, 238, 0.85);
   background: transparent;
-  border: 1px solid rgba(238, 240, 247, 0.3);
+  border: 1px solid rgba(226, 240, 238, 0.3);
 }
 .film-quiet:hover {
-  border-color: rgba(238, 240, 247, 0.7);
+  border-color: rgba(226, 240, 238, 0.7);
 }
 .film-begin:active,
 .film-quiet:active {
   transform: scale(0.97);
 }
 .film :focus-visible {
-  outline: 2px solid #ffc76b;
+  outline: 2px solid #ffcc5c;
   outline-offset: 3px;
 }
 
@@ -228,11 +228,11 @@
   border: 0;
   border-radius: 50%;
   background: transparent;
-  color: rgba(238, 240, 247, 0.85);
+  color: rgba(226, 240, 238, 0.85);
   cursor: pointer;
 }
 .film-icon:hover {
-  background: rgba(238, 240, 247, 0.1);
+  background: rgba(226, 240, 238, 0.1);
 }
 .film-track {
   position: relative;
@@ -248,13 +248,13 @@
   top: 15px;
   height: 2px;
   border-radius: 2px;
-  background: rgba(238, 240, 247, 0.18);
+  background: rgba(226, 240, 238, 0.18);
   overflow: hidden;
 }
 .film-fill {
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, #8fb8ff, #f4f2ec 60%, #ffc76b);
+  background: linear-gradient(90deg, #4a96ff, #f4f2ec 60%, #ffcc5c);
   transform-origin: left;
   transform: scaleX(0);
 }
@@ -275,11 +275,11 @@
   position: absolute;
   inset: 3px;
   border-radius: 50%;
-  background: rgba(238, 240, 247, 0.55);
+  background: rgba(226, 240, 238, 0.55);
 }
 .film-mark[aria-current]::after {
-  background: #ffc76b;
-  box-shadow: 0 0 8px #ffc76b;
+  background: #ffcc5c;
+  box-shadow: 0 0 8px #ffcc5c;
 }
 
 @media (max-width: 640px) {

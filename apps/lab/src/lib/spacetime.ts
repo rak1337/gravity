@@ -52,9 +52,17 @@ vec3 sky(vec3 d, int world, float g){
   }
   vec3 c = vec3(0.0);
   float s = world == 0 ? 0.0 : 37.0;
-  c += starLayer(d, 70.0, 0.07, 6.0, g, s);
-  c += starLayer(d, 150.0, 0.10, 2.2, g, s + 11.0);
-  c += starLayer(d, 320.0, 0.14, 0.8, g, s + 23.0);
+  bool film = skyMode == 2;
+  if (film){
+    // the film's sky: no big stars, a fine dust of faint ones, so the disk carries the frame
+    c += starLayer(d, 170.0, 0.06, 1.6, g, s);
+    c += starLayer(d, 360.0, 0.11, 0.55, g, s + 11.0);
+    c += starLayer(d, 720.0, 0.16, 0.22, g, s + 23.0);
+  } else {
+    c += starLayer(d, 70.0, 0.07, 6.0, g, s);
+    c += starLayer(d, 150.0, 0.10, 2.2, g, s + 11.0);
+    c += starLayer(d, 320.0, 0.14, 0.8, g, s + 23.0);
+  }
   // a galactic band of dust and glow
   vec3 n = world == 0 ? normalize(vec3(0.25, 0.35, 0.9)) : normalize(vec3(-0.6, 0.7, 0.2));
   float lat = dot(d, n);
@@ -65,6 +73,7 @@ vec3 sky(vec3 d, int world, float g){
   float shift = clamp(g, 0.05, 20.0);
   float tint = clamp(log(shift) * 0.8, -1.0, 1.0);
   vec3 glow = world == 0 ? mix(vec3(0.55, 0.42, 0.62), vec3(0.95, 0.72, 0.45), neb) : mix(vec3(0.15, 0.55, 0.65), vec3(0.95, 0.35, 0.55), neb);
+  if (film) { glow = mix(vec3(0.22, 0.13, 0.08), vec3(0.85, 0.55, 0.3), neb * neb) * 0.7; dust = max(dust, 0.4); }
   glow = tint > 0.0 ? mix(glow, vec3(0.45, 0.6, 1.2), tint) : mix(glow, vec3(1.1, 0.35, 0.15), -tint);
   c += glow * band * (0.05 + 0.22 * neb * neb) * (1.0 - 0.75 * dust * band) * (pow(shift, 3.0) / (1.0 + pow(shift, 3.0) / 12.0));
   if (world == 1){
@@ -105,8 +114,8 @@ uniform float tMax;
 uniform float disk;
 uniform float doppler;
 uniform float beaming;
-uniform int mode;        // 0 light, 1 frequency shift g, 2 image order
-uniform int skyMode;     // 0 stars, 1 coordinate grid
+uniform int mode;        // 0 light, 1 frequency shift g, 2 image order, 3 film grade
+uniform int skyMode;     // 0 stars, 1 coordinate grid, 2 the film's fine dust
 uniform float hotspot;
 uniform float hsR;
 uniform float throat;
@@ -165,6 +174,16 @@ vec3 diskLight(float rc, float pc, float E, float L, int order, out float alpha)
     return e * (0.4 + 0.6 * w) * (order == 0 ? 0.8 : 1.3);
   }
   float I = pow(T / tMax, 4.0) * (beaming > 0.5 ? pow(g, 4.0) : 1.0) * w;
+  if (mode == 3){
+    // The film's grade: the same intensity, coloured from deep amber where it is faint to white
+    // where it is hottest, with fine filaments wound along the orbits.
+    float fil = 0.72 + 0.28 * fbm(vec2(lr * 90.0, w * 2.5 + lr * 7.0));
+    float ww = pow(w, 1.25) * fil;
+    float Ig = pow(T / tMax, 4.0) * (beaming > 0.5 ? pow(g, 4.0) : 1.0);
+    float x = clamp(pow(Ig, 0.55), 0.0, 1.0);
+    alpha = clamp(0.1 + 0.9 * ww, 0.0, 1.0) * edge;
+    return bb(mix(1250.0, 6800.0, x * x)) * Ig * ww * (1.2 + 2.6 * x);
+  }
   return bb(T * g) * I * 2.2;
 }
 
@@ -339,7 +358,7 @@ void main(){
 }`
 
 export type Metric = 'kerr' | 'wormhole'
-export type ColourMode = 'light' | 'shift' | 'order'
+export type ColourMode = 'light' | 'shift' | 'order' | 'film'
 
 export interface SpacetimeView {
   metric: Metric
@@ -435,8 +454,8 @@ export class SpacetimeRenderer {
           .set('disk', v.disk && !worm ? 1 : 0)
           .set('doppler', v.doppler ? 1 : 0)
           .set('beaming', v.beaming ? 1 : 0)
-          .int('mode', v.mode === 'shift' ? 1 : v.mode === 'order' ? 2 : 0)
-          .int('skyMode', v.sky === 'grid' ? 1 : 0)
+          .int('mode', v.mode === 'shift' ? 1 : v.mode === 'order' ? 2 : v.mode === 'film' ? 3 : 0)
+          .int('skyMode', v.sky === 'grid' ? 1 : v.mode === 'film' ? 2 : 0)
           .set('hotspot', v.hotspot && !worm ? 1 : 0)
           .set('hsR', Math.max(v.hotspotR, isco))
           .set('throat', v.throat)
@@ -444,7 +463,9 @@ export class SpacetimeRenderer {
           .set('useProf', v.profile ? 1 : 0)
         if (v.profile) p.floats('tprof', v.profile)
       },
-      { exposure: v.exposure, bloom: v.bloom, threshold: 1.1, vignette: 0.3, adapt: v.adapt ?? 0, dt: v.dt },
+      v.mode === 'film'
+        ? { exposure: v.exposure, bloom: v.bloom * 1.5, threshold: 0.9, vignette: 0.6, adapt: v.adapt ?? 0, dt: v.dt, black: 0.015, grade: 1 }
+        : { exposure: v.exposure, bloom: v.bloom, threshold: 1.1, vignette: 0.3, adapt: v.adapt ?? 0, dt: v.dt },
       time,
     )
   }

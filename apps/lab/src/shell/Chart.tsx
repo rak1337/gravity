@@ -25,6 +25,9 @@ export interface ChartProps {
   points?: readonly { x: number; y: number; ink: Rgb; label?: string }[]
   /** Vertical rules at an x, with an optional label. */
   rules?: readonly { x: number; label?: string }[]
+  /** The y values are already log10, so the grid falls on whole decades. */
+  yDecades?: boolean
+  /** Tick numbers; one ending in 10^n is drawn with a raised exponent. */
   format?: { x?: (v: number) => string; y?: (v: number) => string }
   height?: number
   label: string
@@ -53,7 +56,45 @@ const short = (v: number) => {
   return String(+v.toPrecision(3))
 }
 
-export function Chart({ series, xLog, xLabel, yLabel, points = [], rules = [], format = {}, height, label }: ChartProps) {
+/**
+ * Draws a tick number. A label ending in 10^n gets its exponent raised and smaller, with a full minus
+ * sign, since the font's superscript minus is too thin to read at this size. Returns nothing; align is
+ * taken from the context, as with fillText.
+ */
+function tick(g: CanvasRenderingContext2D, t: string, x: number, y: number) {
+  const m = /^(.*)\^(-?\d+)$/.exec(t)
+  if (!m) return void g.fillText(t, x, y)
+  const base = m[1]!
+  const exp = m[2]!.replace('-', '\u2212')
+  const font = g.font
+  const small = font.replace(/(\d+(?:\.\d+)?)px/, (_, n) => `${(+n * 0.78).toFixed(1)}px`)
+  const wb = g.measureText(base).width
+  g.font = small
+  const we = g.measureText(exp).width + 1
+  const align = g.textAlign
+  const left = align === 'right' ? x - wb - we : align === 'center' ? x - (wb + we) / 2 : x
+  g.textAlign = 'left'
+  g.fillText(exp, left + wb + 1, y - (g.textBaseline === 'top' ? 3 : 4))
+  g.font = font
+  g.fillText(base, left, y)
+  g.textAlign = align
+}
+
+/** Width of a tick number as tick() draws it. */
+function tickWidth(g: CanvasRenderingContext2D, t: string) {
+  const m = /^(.*)\^(-?\d+)$/.exec(t)
+  return m ? g.measureText(m[1]!).width + g.measureText(m[2]!).width * 0.8 + 1 : g.measureText(t).width
+}
+
+/** Whole numbers from a to b, at most about n of them. */
+function decades(a: number, b: number, n: number) {
+  const step = Math.max(1, Math.ceil((Math.floor(b) - Math.ceil(a)) / n))
+  const out: number[] = []
+  for (let v = Math.ceil(a / step) * step; v <= b; v += step) out.push(v)
+  return out
+}
+
+export function Chart({ series, xLog, yDecades, xLabel, yLabel, points = [], rules = [], format = {}, height, label }: ChartProps) {
   const [box, size] = useSize<HTMLDivElement>()
   const cv = useRef<HTMLCanvasElement>(null)
 
@@ -77,7 +118,8 @@ export function Chart({ series, xLog, xLabel, yLabel, points = [], rules = [], f
     y0 -= pad
     y1 += pad
     if (x0 === x1) [x0, x1] = [x0 - 1, x0 + 1]
-    const m = { l: 52, r: 12, t: 14, b: 30 }
+    // the axis name sits in its own row beneath the tick numbers
+    const m = { l: 52, r: 12, t: 14, b: 44 }
     const iw = W - m.l - m.r
     const ih = H - m.t - m.b
     const px = (v: number) => m.l + ((fx(v) - x0) / (x1 - x0)) * iw
@@ -88,7 +130,8 @@ export function Chart({ series, xLog, xLabel, yLabel, points = [], rules = [], f
     // y grid
     g.textAlign = 'right'
     g.textBaseline = 'middle'
-    for (const v of niceTicks(y0, y1, Math.max(2, Math.floor(ih / 44)))) {
+    const ny = Math.max(2, Math.floor(ih / 44))
+    for (const v of yDecades ? decades(y0, y1, ny) : niceTicks(y0, y1, ny)) {
       const y = Math.round(py(v)) + 0.5
       g.strokeStyle = css(INKS.mid, v === 0 ? 0.32 : 0.08)
       g.beginPath()
@@ -96,14 +139,13 @@ export function Chart({ series, xLog, xLabel, yLabel, points = [], rules = [], f
       g.lineTo(W - m.r, y)
       g.stroke()
       g.fillStyle = css(INKS.mid, 0.55)
-      g.fillText(format.y ? format.y(v) : short(v), m.l - 8, y)
+      tick(g, format.y ? format.y(v) : short(v), m.l - 8, y)
     }
     // x ticks
     g.textAlign = 'center'
     g.textBaseline = 'top'
-    const xt = xLog
-      ? Array.from({ length: Math.floor(x1) - Math.ceil(x0) + 1 }, (_, i) => 10 ** (Math.ceil(x0) + i))
-      : niceTicks(x0, x1, Math.max(2, Math.floor(iw / 90)))
+    const nx = Math.max(2, Math.floor(iw / 90))
+    const xt = xLog ? decades(x0, x1, nx).map((e) => 10 ** e) : niceTicks(x0, x1, nx)
     for (const v of xt) {
       const x = Math.round(px(v)) + 0.5
       g.strokeStyle = css(INKS.mid, 0.22)
@@ -117,7 +159,10 @@ export function Chart({ series, xLog, xLabel, yLabel, points = [], rules = [], f
       g.lineTo(x, m.t + ih)
       g.stroke()
       g.fillStyle = css(INKS.mid, 0.55)
-      g.fillText(format.x ? format.x(v) : short(v), x, m.t + ih + 8)
+      // a number at either end is kept inside the chart rather than centred over its edge
+      const t = format.x ? format.x(v) : short(v)
+      const half = tickWidth(g, t) / 2
+      tick(g, t, Math.min(W - m.r - half, Math.max(half, x)), m.t + ih + 8)
     }
     // axis labels
     g.font = `italic 14px ${BOOK}`

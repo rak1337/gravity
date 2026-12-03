@@ -1,0 +1,519 @@
+/* Motion: a full-window layer over the galaxy, sharing its tokens (it sits inside .gy). */
+
+.mo {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  background: #000;
+  color: var(--star-2);
+  font-family: var(--book);
+  animation: mo-in 420ms var(--ease) both;
+}
+@keyframes mo-in {
+  from {
+    opacity: 0;
+    transform: scale(1.015);
+  }
+}
+
+.mo-view {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  user-select: none;
+}
+.mo-view[data-drag='yes'] {
+  cursor: grab;
+}
+.mo-view[data-drag='yes']:active {
+  cursor: grabbing;
+}
+.mo-view canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.mo-wait {
+  position: absolute;
+  inset: 48% 16px auto;
+  margin: 0;
+  text-align: center;
+  font-style: italic;
+  color: var(--star-3);
+}
+
+.mo-glass,
+.mo-head > .mo-seg,
+.mo-dims,
+.mo-read,
+.mo-facts,
+.mo-dock,
+.mo-back {
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  border: 1px solid var(--edge);
+}
+
+/* buttons */
+.mo .mo-b {
+  font: 450 13.5px/1.2 var(--book);
+  color: var(--star-2);
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  padding: 6px 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background 160ms var(--ease),
+    color 160ms var(--ease),
+    transform 120ms var(--ease);
+}
+.mo .mo-b:hover {
+  color: var(--star);
+  background: rgba(255, 255, 255, 0.07);
+}
+.mo .mo-b[aria-pressed='true'] {
+  color: #07080d;
+  background: var(--star);
+}
+.mo .mo-b:active,
+.mo .mo-dim:active,
+.mo .mo-pick:active {
+  transform: scale(0.97);
+}
+.mo button:focus-visible,
+.mo input:focus-visible {
+  outline: 1.5px solid var(--gold);
+  outline-offset: 2px;
+}
+.mo-seg {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+}
+
+/* header: level, the five views, back */
+.mo-head {
+  position: absolute;
+  top: 14px;
+  left: var(--gut);
+  right: var(--gut);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  pointer-events: none;
+}
+.mo-head > * {
+  pointer-events: auto;
+}
+.mo-back {
+  border-radius: 999px;
+}
+.mo-dims {
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 18px;
+}
+.mo .mo-dim {
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  min-width: 70px;
+  padding: 6px 10px 7px;
+  font-family: var(--book);
+  color: var(--star-2);
+  background: transparent;
+  border: 0;
+  border-radius: 14px;
+  cursor: pointer;
+  transition:
+    background 200ms var(--ease),
+    color 200ms var(--ease),
+    transform 120ms var(--ease);
+}
+.mo .mo-dim:hover {
+  color: var(--star);
+  background: rgba(255, 255, 255, 0.06);
+}
+.mo .mo-dim[aria-pressed='true'] {
+  color: #1a1206;
+  background: var(--gold);
+}
+.mo-dim-n {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  font-variant-numeric: lining-nums;
+}
+.mo-dim-s {
+  font-size: 11.5px;
+  font-style: italic;
+  opacity: 0.8;
+}
+
+/* left: what you are looking at, and its numbers now */
+.mo-read {
+  position: absolute;
+  left: var(--gut);
+  top: 78px;
+  width: min(340px, calc(100% - 2 * var(--gut)));
+  padding: 16px 18px;
+  border-radius: 16px;
+}
+.mo-title {
+  margin: 0 0 6px;
+  font-size: 21px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--star);
+  text-wrap: balance;
+}
+.mo-lede {
+  margin: 0 0 12px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.mo-what {
+  margin: 0 0 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--edge);
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--star-2);
+}
+.mo-what-d {
+  font-weight: 600;
+  color: var(--gold);
+  margin-right: 4px;
+}
+.mo-when {
+  font-size: 15.5px;
+  font-style: italic;
+  color: var(--star);
+  margin-bottom: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.mo-nums {
+  display: grid;
+  gap: 6px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+.mo-read b,
+.mo-facts b {
+  font-weight: 550;
+  color: var(--star);
+}
+.mo-flow {
+  margin: 12px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--edge);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.mo-prov {
+  margin: 14px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--star-3);
+}
+.mo-kind {
+  font-style: italic;
+}
+
+/* right: the numbers that hold over the whole path */
+.mo-facts {
+  position: absolute;
+  right: var(--gut);
+  top: 78px;
+  width: min(320px, calc(100% - 2 * var(--gut)));
+  max-height: calc(100% - 78px - 140px);
+  overflow: auto;
+  padding: 14px 16px;
+  border-radius: 16px;
+  scrollbar-width: thin;
+}
+.mo-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+.mo .mo-pick {
+  --c: var(--star);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 450 12.5px/1.2 var(--book);
+  color: var(--star-2);
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  padding: 4px 10px 4px 8px;
+  cursor: pointer;
+  transition:
+    border-color 160ms var(--ease),
+    color 160ms var(--ease),
+    transform 120ms var(--ease);
+}
+.mo .mo-pick::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: 0 0 8px var(--c);
+}
+.mo .mo-pick:hover {
+  color: var(--star);
+}
+.mo .mo-pick[aria-pressed='true'] {
+  color: var(--star);
+  border-color: var(--c);
+}
+.mo-dl {
+  display: grid;
+  gap: 0;
+  margin: 0 0 10px;
+}
+.mo-dl > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 14px;
+  padding: 6px 0;
+  border-bottom: 1px solid rgba(200, 210, 255, 0.07);
+  font-size: 13px;
+}
+.mo-dl > div:last-child {
+  border-bottom: 0;
+}
+.mo-dl dt {
+  color: var(--star-3);
+}
+.mo-dl dd {
+  margin: 0;
+  text-align: right;
+  color: var(--star);
+  font-variant-numeric: tabular-nums;
+}
+.mo-cmb {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+/* bottom: time */
+.mo-dock {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  width: min(880px, calc(100% - 2 * var(--gut)));
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 20px;
+}
+.mo-time {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.mo .mo-play {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  color: #1a1206;
+  background: var(--gold);
+}
+.mo .mo-play:hover {
+  color: #1a1206;
+  background: #ffd58f;
+}
+.mo-scrub {
+  --u: 0%;
+  flex: 1;
+  height: 22px;
+  margin: 0;
+  background: transparent;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+}
+.mo-scrub::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--gold) var(--u), rgba(255, 255, 255, 0.16) var(--u));
+}
+.mo-scrub::-moz-range-track {
+  height: 3px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--gold) var(--u), rgba(255, 255, 255, 0.16) var(--u));
+}
+.mo-scrub::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5.5px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 4px rgba(255, 199, 107, 0.25);
+}
+.mo-scrub::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 4px rgba(255, 199, 107, 0.25);
+}
+.mo-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 10px;
+}
+.mo-row .mo-seg {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(200, 210, 255, 0.07);
+}
+
+@media (max-width: 1100px) {
+  .mo-facts {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .mo-head {
+    flex-wrap: wrap;
+    top: 10px;
+  }
+  .mo-head > .mo-seg {
+    order: 2;
+    overflow-x: auto;
+    max-width: 100%;
+  }
+  .mo .mo-dim {
+    min-width: 0;
+    padding: 5px 8px;
+  }
+  .mo-dim-s {
+    display: none;
+  }
+  .mo-read {
+    top: auto;
+    bottom: 150px;
+    max-height: 38%;
+    overflow: auto;
+    padding: 12px 14px;
+  }
+  .mo-lede,
+  .mo-what {
+    display: none;
+  }
+  .mo-title {
+    font-size: 17px;
+  }
+  .mo-row {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    justify-content: flex-start;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mo {
+    animation: none;
+  }
+  .mo .mo-b,
+  .mo .mo-dim,
+  .mo .mo-pick {
+    transition: none;
+  }
+}
+
+/* names placed in the scene, moved each frame */
+.mo-labels {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.mo-lab {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-size: 12.5px;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-shadow:
+    0 0 6px rgba(0, 0, 0, 0.9),
+    0 0 14px rgba(0, 0, 0, 0.7);
+  will-change: transform;
+}
+.mo-lab[data-strong='yes'] {
+  font-size: 14px;
+  font-weight: 550;
+}
+
+/* cinematic view: panels out of the way */
+.mo-head,
+.mo-read,
+.mo-facts,
+.mo-dock {
+  transition:
+    opacity 320ms var(--ease),
+    transform 320ms var(--ease);
+}
+.mo[data-bare='yes'] .mo-head,
+.mo[data-bare='yes'] .mo-read,
+.mo[data-bare='yes'] .mo-facts,
+.mo[data-bare='yes'] .mo-dock {
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+  transition:
+    opacity 320ms var(--ease),
+    visibility 0s 320ms;
+}
+.mo[data-bare='yes'] .mo-head {
+  transform: translateY(-8px);
+}
+.mo[data-bare='yes'] .mo-dock {
+  transform: translate(-50%, 8px);
+}
+.mo-show {
+  position: absolute;
+  right: var(--gut);
+  bottom: 16px;
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  border: 1px solid var(--edge) !important;
+  opacity: 0.7;
+}
+.mo-show:hover {
+  opacity: 1;
+}
+.mo-hide {
+  margin-left: auto;
+}
+.mo-head {
+  gap: 8px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mo-head,
+  .mo-read,
+  .mo-facts,
+  .mo-dock {
+    transition: none;
+  }
+}

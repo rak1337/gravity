@@ -9,6 +9,20 @@
         "dev"
       ],
       "port": 5190
+    },
+    {
+      "name": "lab-5191",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "-w",
+        "@gravity/lab",
+        "--",
+        "--port",
+        "5191"
+      ],
+      "port": 5191
     }
   ]
 }

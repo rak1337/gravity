@@ -182,7 +182,8 @@ const EVIDENCE: Record<Kind, string> = {
 /** One line of the readout: an italic symbol, then the mathematics or value. */
 export function Line({ k, ink = 'none', children }: { k: ReactNode; ink?: Ink; children: ReactNode }) {
   return (
-    <div className="gx-line">
+    // a key too long for the narrow column (an output path, say) takes its own row above the value
+    <div className="gx-line" data-long={typeof k === 'string' && k.length > 8 ? '' : undefined}>
       <span className={`gx-key gx-ink-${ink}`}>{k}</span>
       {children}
     </div>

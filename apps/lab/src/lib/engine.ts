@@ -1,5 +1,5 @@
 // Client side of the engine worker: typed requests, and a latest-wins channel for live inputs.
-import type { EngineErrorShape, Op, RequestOf, ResultOf } from '@gravity/engine'
+import { loadEngine, type Engine, type EngineErrorShape, type Op, type RequestOf, type ResultOf } from '@gravity/engine'
 
 type Reply = { id: number; ok: true; result: unknown; ms: number } | { id: number; ok: false; error: EngineErrorShape; ms: number }
 
@@ -57,4 +57,21 @@ export function channel<O extends Op>(op: O, onResult: (o: Outcome<ResultOf<O>>,
     if (busy) queued = args
     else void run(args)
   }
+}
+
+let here: Engine | null = null
+let loading: Promise<Engine> | null = null
+/**
+ * The engine on this thread, for the few per-frame steps that cannot wait a round trip to the
+ * worker (the explorer's ship). Null until it has loaded; it starts loading on the first call.
+ */
+export function inline(): Engine | null {
+  if (!loading) {
+    loading = loadEngine()
+    loading.then(
+      (e) => (here = e),
+      () => (loading = null),
+    )
+  }
+  return here
 }

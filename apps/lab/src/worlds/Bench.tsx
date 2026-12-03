@@ -51,8 +51,8 @@ const EXAMPLES = [
 const INK_ORDER: Ink[] = ['warm', 'cool', 'hot', 'mid']
 const RGB = { warm: INKS.warm, cool: INKS.cool, hot: INKS.hot, mid: INKS.mid } as const
 
-const SUP: Record<string, string> = { '-': '⁻', '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹' }
-const pow10 = (v: number) => `10${String(Math.round(v)).replace(/./g, (c) => SUP[c] ?? c)}`
+/** A whole power of ten for the chart, which raises the exponent itself. */
+const tick10 = (v: number) => `10^${Math.round(v)}`
 
 const get = (o: unknown, path: string): number => {
   let v: unknown = o
@@ -234,9 +234,10 @@ function SweepScene() {
             <Chart
               label={`${outs.join(', ')} against ${s.param}`}
               xLog={s.log}
+              yDecades={yLog}
               xLabel={s.param}
               yLabel={outs.join(', ')}
-              format={{ x: (v) => (Math.abs(v) >= 1e4 || (v !== 0 && Math.abs(v) < 1e-2) ? sci(v, 2) : String(+v.toPrecision(3))), y: yLog ? pow10 : (v) => sci(v, 2) }}
+              format={{ x: (v) => (s.log && (v >= 1e4 || v < 1e-2) ? tick10(Math.log10(v)) : Math.abs(v) >= 1e4 || (v !== 0 && Math.abs(v) < 1e-2) ? sci(v, 2) : String(+v.toPrecision(3))), y: yLog ? tick10 : (v) => sci(v, 2) }}
               series={outs.map((o, i) => ({
                 x: res.x,
                 y: (res.ys[o] ?? []).map((v) => (yLog ? Math.log10(v) : v)),

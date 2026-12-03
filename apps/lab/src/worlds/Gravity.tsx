@@ -2,14 +2,15 @@
 // how its depth slows it; then see every well a clock on a planet sits inside at once. The well's shape
 // and colour are the engine's clock-rate profile drawn in 3D; every number is the engine's.
 
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import type { ResultOf } from '@gravity/engine'
 import { css, type Rgb } from '../glyphs.ts'
 import { duration, fix, length, sci, speed } from '../lib/format.ts'
-import { fit, reducedMotion, useEngine, useFrame, useLatest, usePersist, useSize } from '../lib/hooks.ts'
+import { fit, hashParam, reducedMotion, useEngine, useFrame, useLatest, usePersist, useSize } from '../lib/hooks.ts'
 import { Tex } from '../lib/ui.tsx'
 import { Chart } from '../shell/Chart.tsx'
 import { INKS } from '../shell/inks.ts'
+import { PRINT, inkHalo, inkOrb, inkSpark } from '../lib/ink2d.ts'
 import { Chip, Evidence, Guide, Line, Modes, Now, Problem, Segmented, Slider, Stage, Tools } from '../shell/kit.tsx'
 
 type Scene = 'well' | 'nested'
@@ -61,6 +62,14 @@ export default function Gravity() {
   const [motion, setMotion] = usePersist<Motion>('grav.motion', 'static')
   const [nid, setNid] = usePersist('grav.nested.body', 'earth')
   const [alt, setAlt] = usePersist('grav.nested.alt', 1)
+  // a body named in the address (from the galaxy, say) takes the well
+  useEffect(() => {
+    const b = hashParam('body')
+    if (!b) return
+    setId(b)
+    setScene('well')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const bodies = useEngine('bodies', {})
   const body = bodies.data?.find((b) => b.id === id) ?? null
@@ -252,15 +261,21 @@ const mix = (a: readonly number[], b: readonly number[], t: number): Rgb => [
   Math.round(a[2]! + (b[2]! - a[2]!) * t),
 ]
 /** Fast clocks are cool blue-white, slow ones warm, the slowest hydrogen red. */
-const ramp = (u: number): Rgb => (u < 0.6 ? mix(INKS.cool, INKS.warm, u / 0.6) : mix(INKS.warm, INKS.hot, (u - 0.6) / 0.4))
+/** The print's inks in order of a clock slowing: azure, teal, gold, vermilion, magenta. */
+const RAMP: readonly Rgb[] = [PRINT.azure, PRINT.teal, PRINT.gold, PRINT.vermilion, PRINT.magenta]
+const ramp = (u: number): Rgb => {
+  const x = Math.min(0.9999, Math.max(0, u)) * (RAMP.length - 1)
+  const i = Math.floor(x)
+  return mix(RAMP[i]!, RAMP[i + 1]!, x - i)
+}
 
 const BODY_INK: Record<string, Rgb> = {
-  moon: [200, 200, 210],
-  earth: [120, 170, 255],
-  jupiter: [230, 190, 150],
-  sun: [255, 214, 140],
-  'sirius-b': [220, 232, 255],
-  'ns-canonical': [190, 215, 255],
+  moon: [178, 206, 214],
+  earth: [52, 150, 232],
+  jupiter: [238, 146, 84],
+  sun: PRINT.gold,
+  'sirius-b': PRINT.foam,
+  'ns-canonical': [128, 184, 255],
 }
 
 type Pulse = { born: number; angle: number }
@@ -344,11 +359,7 @@ function Well({ body, profile, R, frac, motion }: { body: Body | null; profile: 
     const bx = cx
     const by = cy + D * depthAt(0) * sinT
     const ink = body ? (body.horizon_m ? INKS.hot : BODY_INK[body.id] ?? INKS.mid) : INKS.mid
-    const glow = g.createRadialGradient(bx, by, 0, bx, by, R0 * 6)
-    glow.addColorStop(0, css(ink, body?.horizon_m ? 0.18 : 0.35))
-    glow.addColorStop(1, css(ink, 0))
-    g.fillStyle = glow
-    g.fillRect(bx - R0 * 6, by - R0 * 6, R0 * 12, R0 * 12)
+    inkHalo(g, bx, by, R0 * 0.9, R0 * 6, ink, body?.horizon_m ? 0.16 : 0.3, 6)
 
     // Rings, from the rim inward, each brighter and warmer as clocks slow.
     const RINGS = 26
@@ -394,13 +405,7 @@ function Well({ body, profile, R, frac, motion }: { body: Body | null; profile: 
       g.lineWidth = 1.5
       g.stroke()
     } else {
-      const bg = g.createRadialGradient(bx - br * 0.3, by - br * 0.3, 0, bx, by, br)
-      bg.addColorStop(0, css(mix(ink, [255, 255, 255], 0.5), 1))
-      bg.addColorStop(1, css(ink, 0.85))
-      g.fillStyle = bg
-      g.beginPath()
-      g.arc(bx, by, br, 0, Math.PI * 2)
-      g.fill()
+      inkOrb(g, bx, by, br, [mix(ink, PRINT.night, 0.55), mix(ink, PRINT.night, 0.25), ink, mix(ink, PRINT.foam, 0.55)], -0.55, -0.6)
     }
 
     // Where the clock is, and how it moves.
@@ -456,11 +461,7 @@ function Well({ body, profile, R, frac, motion }: { body: Body | null; profile: 
       const [px, py] = P(pu, p.angle)
       const col = mix(INKS.cool, INKS.hot, Math.min(1, red * f))
       const rad = 3 + f * 6
-      const pg = g.createRadialGradient(px, py, 0, px, py, rad * 2.2)
-      pg.addColorStop(0, css(col, 0.9 * (1 - f)))
-      pg.addColorStop(1, css(col, 0))
-      g.fillStyle = pg
-      g.fillRect(px - rad * 2.2, py - rad * 2.2, rad * 4.4, rad * 4.4)
+      inkSpark(g, px, py, rad * 0.55, col, 1 - f)
     }
 
     // The clock on the surface, with a dial above it.

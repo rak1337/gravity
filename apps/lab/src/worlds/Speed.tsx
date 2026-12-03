@@ -12,6 +12,7 @@ import { stars } from '../lib/sky.ts'
 import { Tex } from '../lib/ui.tsx'
 import { Chart } from '../shell/Chart.tsx'
 import { INKS } from '../shell/inks.ts'
+import { inkOrb, inkSpark } from '../lib/ink2d.ts'
 import { Chip, Evidence, Guide, Line, Modes, Now, Play, Problem, Slider, Stage, Tools } from '../shell/kit.tsx'
 
 type Scene = 'clock' | 'sky' | 'add'
@@ -309,15 +310,7 @@ function LightClocks({ K, running }: { K: K | null; running: boolean }) {
       g.fillRect(x - w / 2, y - 1, w, 2)
     }
     const photon = (x: number, y: number, ink: Rgb) => {
-      const halo = g.createRadialGradient(x, y, 0, x, y, 16)
-      halo.addColorStop(0, css(ink, 0.55))
-      halo.addColorStop(1, css(ink, 0))
-      g.fillStyle = halo
-      g.fillRect(x - 16, y - 16, 32, 32)
-      g.fillStyle = css([255, 250, 240], 1)
-      g.beginPath()
-      g.arc(x, y, 2.6, 0, Math.PI * 2)
-      g.fill()
+      inkSpark(g, x, y, 2.8, ink)
     }
 
     // Captions above each clock.
@@ -422,13 +415,9 @@ function Porthole({ ahead, behind }: { ahead: ResultOf<'sr.doppler'> | null; beh
     const turn = still ? 0 : t * 0.01
 
     // The porthole: a dark disc with a faint rim.
-    const bg = g.createRadialGradient(cx, cy, 0, cx, cy, R)
-    bg.addColorStop(0, 'rgba(10, 12, 24, 0.9)')
-    bg.addColorStop(1, 'rgba(0, 0, 0, 0.95)')
-    g.fillStyle = bg
+    inkOrb(g, cx, cy, R, [[3, 5, 16], [6, 10, 30], [10, 16, 46]], 0, 0, 0.95)
     g.beginPath()
     g.arc(cx, cy, R, 0, Math.PI * 2)
-    g.fill()
     g.strokeStyle = css(INKS.mid, 0.25)
     g.lineWidth = 1
     g.stroke()
@@ -591,11 +580,7 @@ function Addition({ R, ru, rv, u, v }: { R: ResultOf<'sr.compose'> | null; ru: n
     g.stroke()
     // A pulse rides the true sum toward the wall and never reaches it.
     const f = still ? 1 : (t * 0.35) % 1
-    const halo = g.createRadialGradient(vx(S.w * f), yV + 8, 0, vx(S.w * f), yV + 8, 12)
-    halo.addColorStop(0, css(INKS.warm, 0.8))
-    halo.addColorStop(1, css(INKS.warm, 0))
-    g.fillStyle = halo
-    g.fillRect(vx(S.w * f) - 12, yV - 4, 24, 24)
+    inkSpark(g, vx(S.w * f), yV + 8, 3, INKS.warm)
 
     // Rapidity scale: the pushes lie end to end.
     g.strokeStyle = css(INKS.mid, 0.3)

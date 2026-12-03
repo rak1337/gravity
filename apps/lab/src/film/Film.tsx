@@ -358,9 +358,9 @@ interface Ctx {
 /** True when the moment `x` passed between the previous frame and this one. */
 const crossed = ({ prev, t }: Ctx, x: number) => prev < x && t >= x && t - prev < 0.5
 
-const BLUE = '143, 184, 255'
-const GOLD = '255, 199, 107'
-const PINK = '255, 107, 139'
+const BLUE = '74, 150, 255'
+const GOLD = '255, 204, 92'
+const PINK = '236, 67, 120'
 
 function draw(c: Chapter, x: Ctx) {
   if (c.overlay === 'open') opening(x)
@@ -399,14 +399,14 @@ function opening({ g, w, h, t, still }: Ctx) {
     const flash = g.createRadialGradient(cx, cy, 0, cx, cy, R)
     flash.addColorStop(0, `rgba(255, 252, 245, ${0.85 * f})`)
     flash.addColorStop(0.25, `rgba(200, 220, 255, ${0.35 * f})`)
-    flash.addColorStop(1, 'rgba(143, 184, 255, 0)')
+    flash.addColorStop(1, 'rgba(74, 150, 255, 0)')
     g.fillStyle = flash
     g.fillRect(0, 0, w, h)
     // A thin horizontal flare, the way a lens catches a bright point.
     const fl = g.createLinearGradient(0, 0, w, 0)
-    fl.addColorStop(0, 'rgba(143, 184, 255, 0)')
+    fl.addColorStop(0, 'rgba(74, 150, 255, 0)')
     fl.addColorStop(0.5, `rgba(235, 242, 255, ${0.7 * f})`)
-    fl.addColorStop(1, 'rgba(143, 184, 255, 0)')
+    fl.addColorStop(1, 'rgba(74, 150, 255, 0)')
     g.fillStyle = fl
     g.fillRect(0, cy - 1.5, w, 3)
   }
@@ -613,7 +613,7 @@ function label(g: CanvasRenderingContext2D, text: string, x: number, y: number, 
   g.shadowBlur = 0
   g.font = 'italic 15px "Literata Variable", Georgia, serif'
   g.textAlign = align
-  g.fillStyle = `rgba(238, 240, 247, ${a * 0.72})`
+  g.fillStyle = `rgba(226, 240, 238, ${a * 0.72})`
   g.fillText(text, x, y)
 }
 
@@ -996,7 +996,7 @@ function wave(x: Ctx) {
   const shift = still ? 0 : t * 0.9
   const grad = g.createLinearGradient(x0, 0, x1, 0)
   grad.addColorStop(0, `rgba(${BLUE}, ${a * 0.9})`)
-  grad.addColorStop(0.55, `rgba(238, 240, 247, ${a * 0.6})`)
+  grad.addColorStop(0.55, `rgba(226, 240, 238, ${a * 0.6})`)
   grad.addColorStop(1, `rgba(${PINK}, ${a * 0.9})`)
   g.strokeStyle = grad
   g.lineWidth = 1.6
