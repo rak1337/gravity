@@ -158,26 +158,33 @@
   justify-content: flex-end;
   gap: 4px;
   max-width: 460px;
-  padding: 4px;
-  border-radius: 18px;
-  background: var(--glass);
-  border: 1px solid var(--edge);
-  backdrop-filter: blur(10px);
+  padding: 0;
 }
 .mv-dim {
   display: inline-flex;
   align-items: baseline;
   gap: 7px;
-  padding: 8px 14px;
+  position: relative;
+  padding: 8px 12px;
   border: 0;
-  border-radius: 14px;
   background: transparent;
   cursor: pointer;
   color: var(--ink-3);
   transition:
-    background-color 180ms var(--ease),
     color 180ms var(--ease),
     transform 140ms var(--ease);
+}
+.mv-dim::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 2px;
+  height: 1px;
+  background: var(--gold);
+  box-shadow: 0 0 8px rgba(255, 204, 92, 0.7);
+  transform: scaleX(0);
+  transition: transform 260ms var(--ease);
 }
 .mv-dim:hover {
   color: var(--ink);
@@ -186,8 +193,10 @@
   transform: scale(0.97);
 }
 .mv-dim[aria-checked='true'] {
-  color: #1a1304;
-  background: var(--gold);
+  color: var(--gold);
+}
+.mv-dim[aria-checked='true']::after {
+  transform: scaleX(1);
 }
 .mv-dim-n {
   font-size: 16px;
@@ -298,11 +307,16 @@
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  background: var(--glass);
-  border: 1px solid var(--edge);
+  background: rgba(10, 16, 50, 0.35);
+  border: 1px solid rgba(150, 180, 255, 0.12);
   cursor: pointer;
   color: var(--ink);
-  transition: transform 140ms var(--ease);
+  transition:
+    transform 140ms var(--ease),
+    border-color 180ms var(--ease);
+}
+.mv-play:hover {
+  border-color: rgba(255, 204, 92, 0.5);
 }
 .mv-play:active {
   transform: scale(0.94);
@@ -347,19 +361,20 @@
   position: relative;
   height: 18px;
   border-radius: 9px;
-  background: rgba(150, 180, 255, 0.06);
+  background: rgba(150, 180, 255, 0.04);
 }
 .mv-span {
   position: absolute;
   top: 2px;
   bottom: 2px;
   border-radius: 7px;
-  background: rgba(130, 170, 255, 0.16);
+  background: rgba(130, 170, 255, 0.1);
+  box-shadow: inset -1px 0 0 rgba(4, 6, 14, 0.9);
   overflow: hidden;
   transition: background-color 300ms var(--ease);
 }
 .mv-span[data-alt] {
-  background: rgba(130, 220, 210, 0.12);
+  background: rgba(130, 220, 210, 0.07);
 }
 .mv-span[data-on] {
   background: rgba(255, 204, 92, 0.32);
@@ -377,13 +392,11 @@
 }
 .mv-mark {
   position: absolute;
-  top: 1px;
-  bottom: 1px;
-  width: 2px;
-  margin-left: -1px;
-  border-radius: 1px;
+  top: -3px;
+  height: 3px;
+  width: 1px;
   background: var(--foam);
-  opacity: 0.7;
+  opacity: 0.45;
 }
 .mv-track-cursor {
   position: absolute;
@@ -508,4 +521,185 @@
   .mv-line {
     animation: none;
   }
+}
+
+/* Words over the scene stay legible when a bright band of stars passes behind them: an ink halo, no box. */
+.mv-head,
+.mv-dims,
+.mv-ladder,
+.mv-time {
+  text-shadow:
+    0 0 2px rgb(3 5 26 / 0.95),
+    0 0 10px rgb(3 5 26 / 0.85),
+    0 0 22px rgb(3 5 26 / 0.7);
+}
+
+/* The Sun's glare can sit right behind the dimension switch: a soft pool of ink under it, edgeless. */
+.mv-dims {
+  isolation: isolate;
+}
+.mv-dims::before {
+  content: '';
+  position: absolute;
+  inset: -28px -40px -36px -60px;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(closest-side, rgb(3 5 26 / 0.78), rgb(3 5 26 / 0.45) 60%, transparent);
+}
+
+/* how fast the bodies go round: a quiet row of paces at the end of the clock line */
+.mv-speed {
+  display: flex;
+  margin-left: auto;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  border: 1px solid rgba(150, 180, 255, 0.1);
+  background: rgba(6, 10, 30, 0.35);
+}
+.mv-speed button {
+  min-width: 34px;
+  height: 26px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-3);
+  font: inherit;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition:
+    color 160ms var(--ease),
+    background-color 160ms var(--ease);
+}
+.mv-speed button:hover {
+  color: var(--ink);
+}
+.mv-speed button[aria-checked='true'] {
+  color: var(--ink);
+  background: rgba(150, 180, 255, 0.14);
+}
+.mv-speed button:focus-visible {
+  outline: 1px solid rgba(255, 204, 92, 0.7);
+  outline-offset: 1px;
+}
+
+/* what was clicked: a quiet block of figures over the dark, no panel */
+.mv-pick {
+  position: absolute;
+  left: 16px;
+  bottom: 112px;
+  z-index: 3;
+  width: min(300px, calc(100vw - 32px));
+  padding: 14px 16px 12px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(4, 7, 20, 0.62), rgba(4, 7, 20, 0.42));
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border: 1px solid rgba(150, 180, 255, 0.08);
+  animation: mv-pick-in 260ms var(--ease) both;
+}
+@keyframes mv-pick-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.mv-pick h2 {
+  margin: 0 28px 2px 0;
+  font-family: 'Literata Variable', Georgia, serif;
+  font-weight: 500;
+  font-size: 19px;
+  color: var(--ink);
+}
+.mv-pick-sub {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.mv-pick dl {
+  margin: 8px 0 0;
+  display: grid;
+  gap: 5px;
+}
+.mv-pick dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+.mv-pick dt {
+  color: var(--ink-3);
+}
+.mv-pick dd {
+  margin: 0;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.mv-pick-x {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.mv-pick-x:hover {
+  color: var(--ink);
+  background: rgba(150, 180, 255, 0.1);
+}
+.mv-pick-x:focus-visible {
+  outline: 1px solid rgba(255, 204, 92, 0.7);
+}
+@media (prefers-reduced-motion: reduce) {
+  .mv-pick {
+    animation: none;
+  }
+}
+.mv-pick-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 7px 12px;
+  border: 1px solid rgba(232, 200, 140, 0.35);
+  border-radius: 999px;
+  background: rgba(232, 200, 140, 0.08);
+  color: #f0dcb4;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition:
+    background 160ms var(--ease),
+    border-color 160ms var(--ease);
+}
+.mv-pick-go:hover {
+  background: rgba(232, 200, 140, 0.16);
+  border-color: rgba(232, 200, 140, 0.6);
+}
+.mv-pick-go:active {
+  transform: scale(0.97);
+}
+.mv-pick-go[aria-pressed='true'] {
+  background: rgba(232, 200, 140, 0.2);
+}
+.mv-pick-go:focus-visible {
+  outline: 2px solid #f0dcb4;
+  outline-offset: 2px;
+}
+.mv-pick-go kbd {
+  font: inherit;
+  font-size: 11px;
+  opacity: 0.6;
+  padding: 0 5px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
 }

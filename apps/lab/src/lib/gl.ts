@@ -121,10 +121,24 @@ void main(){
 const BLEND = `#version 300 es
 precision highp float;
 in vec2 uv; uniform sampler2D cur; uniform sampler2D prev; uniform float w; out vec4 o;
+// reprojection for a scene at infinity: where this pixel's direction fell in the last frame's view
+uniform int rp; uniform vec3 cR, cU, cF, pR, pU, pF; uniform vec2 cT, pT;
 void main(){
   vec4 c = texture(cur, uv);
   if (any(isnan(c)) || any(isinf(c))) c = vec4(0.0);
-  o = w >= 1.0 ? c : mix(texture(prev, uv), c, w);
+  vec2 q = uv;
+  float k = w;
+  if (rp == 1 && k < 1.0) {
+    vec2 n = uv * 2.0 - 1.0;
+    vec3 d = cR * n.x * cT.x + cU * n.y * cT.y + cF;
+    float z = dot(d, pF);
+    if (z <= 1e-4) k = 1.0;
+    else {
+      q = vec2(dot(d, pR) / (z * pT.x), dot(d, pU) / (z * pT.y)) * 0.5 + 0.5;
+      if (any(lessThan(q, vec2(0.0))) || any(greaterThan(q, vec2(1.0)))) k = 1.0;
+    }
+  }
+  o = k >= 1.0 ? c : mix(texture(prev, q), c, k);
 }`
 
 const COPY = `#version 300 es
@@ -229,6 +243,13 @@ export interface Post {
   grade?: number
 }
 
+/** Two camera frames, for reprojecting a history of a scene at infinity: right, up and forward of
+ * each, and tan of the half angles across and up. */
+export interface Reproj {
+  cur: { r: V3; u: V3; f: V3; tx: number; ty: number }
+  prev: { r: V3; u: V3; f: V3; tx: number; ty: number }
+}
+
 /**
  * Owns a canvas's WebGL2 context: a full-screen triangle, an HDR scene target and the post
  * chain. `frame` renders a scene program into the HDR target at a chosen resolution scale,
@@ -237,7 +258,7 @@ export interface Post {
 export class Stage {
   readonly gl: WebGL2RenderingContext
   readonly float: boolean
-  private vao: WebGLVertexArrayObject
+  readonly vao: WebGLVertexArrayObject
   private down: Program
   private up: Program
   private comp: Program
@@ -320,6 +341,7 @@ export class Stage {
     time = 0,
     after?: (w: number, h: number) => void,
     accum?: number,
+    reproj?: Reproj,
   ) {
     const { gl } = this
     if (this.canvas.width !== cw || this.canvas.height !== ch) {
@@ -345,7 +367,12 @@ export class Stage {
         const prev = this.hist[0]
         const next = this.target(w, h, this.hist[1])
         this.bind(next, w, h)
-        this.blendP.use().set('w', prev ? Math.min(1, Math.max(accum, 1e-3)) : 1).int('cur', 0).int('prev', 1)
+        const bp = this.blendP.use().set('w', prev ? Math.min(1, Math.max(accum, 1e-3)) : 1).int('cur', 0).int('prev', 1).int('rp', reproj ? 1 : 0)
+        if (reproj) {
+          const { cur: c, prev: q } = reproj
+          bp.set('cR', [...c.r]).set('cU', [...c.u]).set('cF', [...c.f]).set('cT', [c.tx, c.ty])
+          bp.set('pR', [...q.r]).set('pU', [...q.u]).set('pF', [...q.f]).set('pT', [q.tx, q.ty])
+        }
         gl.activeTexture(gl.TEXTURE0)
         gl.bindTexture(gl.TEXTURE_2D, this.scene!.tex)
         gl.activeTexture(gl.TEXTURE1)
@@ -462,6 +489,10 @@ export class Stage {
 export class Governor {
   scale: number
   private avg = 16
+  private since = 0
+  /** A scale that proved too slow, and how long until it may be tried again, ms. */
+  private ceil = Infinity
+  private ceilFor = 0
   constructor(
     private max = 1,
     private min = 0.35,
@@ -469,11 +500,29 @@ export class Governor {
   ) {
     this.scale = max * 0.75
   }
+  /** Adjusts the resolution in steps of a few per cent, at most about once a second, so the
+   * picture never visibly breathes while the frame time wanders. */
   tick(dtMs: number) {
     if (!(dtMs > 0 && dtMs < 500)) return this.scale
-    this.avg = this.avg * 0.9 + dtMs * 0.1
-    if (this.avg > this.budget * 1.2) this.scale = Math.max(this.min, this.scale * 0.94)
-    else if (this.avg < this.budget * 0.7) this.scale = Math.min(this.max, this.scale * 1.03)
+    this.avg = this.avg * 0.95 + dtMs * 0.05
+    this.since += dtMs
+    // a badly slow frame rate may step down sooner; growing back waits longer
+    const slow = this.avg > this.budget * 1.25
+    const fast = this.avg < this.budget * 0.9
+    this.ceilFor -= dtMs
+    if (this.ceilFor <= 0) this.ceil = Infinity
+    if ((slow && this.since > 600) || (fast && this.since > 1800)) {
+      // a step up that turned out too slow is not tried again for a while, so it cannot hunt
+      if (slow && this.since < 4000) {
+        this.ceil = this.scale * 0.99
+        this.ceilFor = 30000
+      }
+      const next = slow ? Math.max(this.min, this.scale * 0.86) : Math.min(this.max, this.ceil, this.scale * 1.1)
+      if (next > this.scale * 1.001 || next < this.scale * 0.999) {
+        this.scale = next
+        this.since = 0
+      }
+    }
     return this.scale
   }
   setMax(max: number) {

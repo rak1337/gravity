@@ -14,8 +14,8 @@ use crate::geodesic::{self, Kind, Limits, Start};
 use crate::json::{self, Json};
 use crate::num::{Rate, linspace, logspace};
 use crate::{
-    cosmo, frontiers, galaxy, gr, horizon, kerr, landmarks, motion, rays, scenarios, sr, universe,
-    zoom,
+    cosmo, frontiers, galaxy, gr, horizon, kerr, landmarks, motion, rays, scenarios, ship, sights,
+    sr, universe, zoom,
 };
 
 pub const VERSION: &str = "1.0";
@@ -1714,6 +1714,42 @@ fn dispatch(j: &Json) -> Res<Json> {
                 .set("kind", "leading")
                 .build())
         }
+        "sky.sights" => {
+            let (centre, north) = sights::galactic_axes();
+            let list = sights::SIGHTS
+                .iter()
+                .map(|k| {
+                    let (l, b) = sights::place(k);
+                    Json::obj()
+                        .set("id", k.id)
+                        .set("name", k.name)
+                        .set("kind", k.kind)
+                        .set("what", k.what)
+                        .set("ra_deg", k.ra_deg)
+                        .set("dec_deg", k.dec_deg)
+                        .set("l_deg", l)
+                        .set("b_deg", b)
+                        .set("width_deg", k.width_deg)
+                        .set("height_deg", k.height_deg)
+                        .set("rotation_deg", k.rotation_deg)
+                        .set("distance_ly", k.distance_ly)
+                        .set("across_ly", sights::across_ly(k))
+                        .set("by", k.by)
+                        .set("credit", k.credit)
+                        .set("width_px", k.width_px as f64)
+                        .set("height_px", k.height_px as f64)
+                        .set("of", k.of)
+                        .build()
+                })
+                .collect::<Vec<_>>();
+            Ok(Json::obj()
+                .set("galaxy_centre", arr(centre))
+                .set("galaxy_north", arr(north))
+                .set("sights", list)
+                .set("model", "Published picture positions and distances")
+                .set("kind", "exact")
+                .build())
+        }
         "galaxy.landmarks" => {
             let m = galaxy::MILKY_WAY;
             let sun = landmarks::sun(&m);
@@ -1817,6 +1853,69 @@ fn dispatch(j: &Json) -> Res<Json> {
             })
         }
 
+        "ship.step" => {
+            let v3 =
+                |k: [&str; 3]| -> Res<[f64; 3]> { Ok([a.num(k[0])?, a.num(k[1])?, a.num(k[2])?]) };
+            let ship = ship::Ship {
+                pos: v3(["x_ly", "y_ly", "z_ly"])?,
+                vel: [a.or("vx", 0.0)?, a.or("vy", 0.0)?, a.or("vz", 0.0)?],
+            };
+            let st = ship::step(
+                ship,
+                v3(["fx", "fy", "fz"])?,
+                a.or("throttle", 0.0)?,
+                a.or("boost", 0.0)?,
+                a.num("dt")?,
+            )?;
+            let s = st.ship;
+            let sp = (s.vel[0].powi(2) + s.vel[1].powi(2) + s.vel[2].powi(2)).sqrt();
+            let g = st.scale.galaxy.as_ref();
+            Ok(Json::obj()
+                .set("x_ly", s.pos[0])
+                .set("y_ly", s.pos[1])
+                .set("z_ly", s.pos[2])
+                .set("vx", s.vel[0])
+                .set("vy", s.vel[1])
+                .set("vz", s.vel[2])
+                .set("speed_ly_s", sp)
+                .set("speed_c", sp * ship::YEAR_S)
+                .set("cruise_ly_s", st.cruise)
+                .set("scale_ly", st.scale.length_ly)
+                .set("inside", st.scale.inside)
+                .set("galaxy", g.map(|g| g.id.as_str()).unwrap_or(""))
+                .set("galaxy_name", g.map(|g| g.name.as_str()).unwrap_or(""))
+                .set("centre_ly", if st.scale.centre_ly.is_finite() { st.scale.centre_ly } else { -1.0 })
+                .set(
+                    "model",
+                    "The explorer's warp, a rule and not a craft's physics: speed set by the distance to \
+                     the nearest galaxy's edge, changed at bounded rates in log speed",
+                )
+                .set("kind", "numerical")
+                .build())
+        }
+        "ship.trip" => {
+            let tr = ship::trip(
+                a.num("distance_ly")?,
+                a.num("from_scale_ly")?,
+                a.num("to_scale_ly")?,
+                a.count("n", 240, 4000)?,
+            )?;
+            Ok(Json::obj()
+                .set("distance_ly", tr.distance_ly)
+                .set("duration_s", tr.duration_s)
+                .set("path", tr.path)
+                .set("t", arr(tr.t.iter().copied()))
+                .set("x", arr(tr.x.iter().copied()))
+                .set("w", arr(tr.w.iter().copied()))
+                .set("v", arr(tr.v.iter().copied()))
+                .set(
+                    "model",
+                    "The explorer's warp between two scales: van Wijk and Nuij's optimal zoom and pan, \
+                     at a steady perceived speed",
+                )
+                .set("kind", "exact")
+                .build())
+        }
         "universe.near" => {
             let at = [a.num("x_ly")?, a.num("y_ly")?, a.or("z_ly", 0.0)?];
             let r = a.or("radius_ly", 2.0e7)?;
@@ -2138,6 +2237,31 @@ fn stage_json(s: &zoom::Stage) -> Json {
                 .build()
         })
         .collect();
+    let moons = s
+        .moons
+        .iter()
+        .map(|m| {
+            Json::obj()
+                .set("id", m.id)
+                .set("name", m.name)
+                .set("parent", m.parent)
+                .set("a", m.a)
+                .set("radius", m.radius)
+                .set("parent_radius", m.parent_radius)
+                .set("period_d", m.period_d)
+                .set("rate", m.rate)
+                .set("phase", m.phase)
+                .set(
+                    "e1",
+                    Json::Arr(m.e1.iter().map(|&x| Json::from(x)).collect()),
+                )
+                .set(
+                    "e2",
+                    Json::Arr(m.e2.iter().map(|&x| Json::from(x)).collect()),
+                )
+                .build()
+        })
+        .collect();
     sig6(with(
         motion_json(s.id, &s.path),
         Json::obj()
@@ -2149,6 +2273,7 @@ fn stage_json(s: &zoom::Stage) -> Json {
             .set("now", s.now)
             .set("spans", Json::Arr(spans))
             .set("marks", Json::Arr(marks))
+            .set("moons", Json::Arr(moons))
             .build(),
     ))
 }
@@ -2336,6 +2461,18 @@ pub const OPS: &[(&str, &str)] = &[
     ),
     ("galaxy.find", "Nearest star of a given sort"),
     (
+        "sky.sights",
+        "Real pictures of the sky: where each one is, how wide and how far",
+    ),
+    (
+        "ship.step",
+        "Advance the explorer's ship one frame under its warp rule",
+    ),
+    (
+        "ship.trip",
+        "The explorer's warp to a target: a smooth zoom and pan, sampled",
+    ),
+    (
         "universe.near",
         "Galaxies near a point, real and drawn, nearest first",
     ),
@@ -2378,6 +2515,9 @@ mod tests {
             r#"{"op":"sr.compose","u":0.5,"v":0.5}"#,
             r#"{"op":"sr.boost","beta":0.5,"events":[[1,0],[0,1]]}"#,
             r#"{"op":"sr.rocket","distance_ly":4.2,"n":10}"#,
+            r#"{"op":"ship.step","x_ly":0,"y_ly":0,"z_ly":0,"fx":1,"fy":0,"fz":0,"throttle":0.5,"dt":0.016}"#,
+            r#"{"op":"sky.sights"}"#,
+            r#"{"op":"ship.trip","distance_ly":1000,"from_scale_ly":50000,"to_scale_ly":0.05,"n":20}"#,
             r#"{"op":"sr.twin","beta":0.8,"distance_ly":4}"#,
             r#"{"op":"clock.rate","body":"earth","motion":"circular","altitude_m":400000}"#,
             r#"{"op":"clock.profile","body":"sun","n":10}"#,

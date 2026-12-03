@@ -163,7 +163,24 @@ export function at(P: Prepared, k: number, t: number): V3 {
   const f = Math.min(P.n - 1, Math.max(0, ((t - P.t0) / (P.t1 - P.t0)) * (P.n - 1)))
   const i = Math.min(P.n - 2, Math.floor(f))
   const u = f - i
-  return [tr.x[i]! + (tr.x[i + 1]! - tr.x[i]!) * u, tr.y[i]! + (tr.y[i + 1]! - tr.y[i]!) * u, tr.z[i]! + (tr.z[i + 1]! - tr.z[i]!) * u]
+  // a cubic through the neighbouring samples, so the motion has no kink at each sample and a
+  // sparsely sampled orbit is a curve, not a polygon
+  const a = Math.max(0, i - 1)
+  const d = Math.min(P.n - 1, i + 2)
+  const u2 = u * u
+  const u3 = u2 * u
+  const h00 = 2 * u3 - 3 * u2 + 1
+  const h10 = u3 - 2 * u2 + u
+  const h01 = -2 * u3 + 3 * u2
+  const h11 = u3 - u2
+  const c = (q: ArrayLike<number>) => {
+    const p0 = q[i]!
+    const p1 = q[i + 1]!
+    const m0 = (p1 - q[a]!) / (i + 1 - a)
+    const m1 = (q[d]! - p0) / (d - i)
+    return h00 * p0 + h10 * m0 + h01 * p1 + h11 * m1
+  }
+  return [c(tr.x), c(tr.y), c(tr.z)]
 }
 
 export interface View {
@@ -513,12 +530,30 @@ function spacetimeAxis(g: CanvasRenderingContext2D, P: Prepared, pr: Project, L:
 }
 
 /** Places labels greedily, most important first, skipping any that would overlap. */
-export function placeLabels(g: CanvasRenderingContext2D, labels: Label[], w: number, h: number) {
+/** Places labels without overlap, and never under `keepOut` (the words and controls laid over the scene). */
+/** Each label's shown strength, eased toward placed or not, so a label that loses its place to a
+ * neighbour fades out rather than blinking. */
+const labelFade = new Map<string, { a: number; x: number; y: number; ink: Label['ink']; seen: number }>()
+let labelClock = 0
+
+export function placeLabels(g: CanvasRenderingContext2D, labels: Label[], w: number, h: number, keepOut: [number, number, number, number][] = []) {
+  const now = performance.now()
+  const dt = labelClock ? Math.min(0.1, (now - labelClock) / 1000) : 0.016
+  labelClock = now
   labels.sort((a, b) => b.rank - a.rank)
-  const boxes: [number, number, number, number][] = []
+  const boxes: [number, number, number, number][] = keepOut.map((r) => [r[0] - 6, r[1] - 6, r[2] + 6, r[3] + 6])
   g.save()
   g.font = '13px "Literata Variable", Georgia, serif'
   g.textBaseline = 'middle'
+  const placed = new Set<string>()
+  const draw = (text: string, x: number, y: number, ink: Label['ink'], a: number) => {
+    if (a < 0.01) return
+    g.globalAlpha = a
+    g.fillStyle = 'rgba(4,7,26,0.7)'
+    g.fillText(text, x + 1, y + 1)
+    g.fillStyle = css(mixInk(ink, PRINT.foam, 0.55), 0.92)
+    g.fillText(text, x, y)
+  }
   for (const l of labels) {
     if (l.rank < 0.05) continue
     const tw = g.measureText(l.text).width
@@ -526,11 +561,22 @@ export function placeLabels(g: CanvasRenderingContext2D, labels: Label[], w: num
     if (box[2] > w - 8 || box[0] < 4 || box[1] < 4 || box[3] > h - 4) continue
     if (boxes.some((b) => !(box[2] < b[0] || box[0] > b[2] || box[3] < b[1] || box[1] > b[3]))) continue
     boxes.push(box)
-    g.globalAlpha = Math.min(1, l.rank)
-    g.fillStyle = 'rgba(4,7,26,0.7)'
-    g.fillText(l.text, l.x + 1, l.y + 1)
-    g.fillStyle = css(mixInk(l.ink, PRINT.foam, 0.55), 0.92)
-    g.fillText(l.text, l.x, l.y)
+    placed.add(l.text)
+    const f = labelFade.get(l.text) ?? { a: 0, x: l.x, y: l.y, ink: l.ink, seen: now }
+    f.a = Math.min(1, f.a + dt * 5)
+    Object.assign(f, { x: l.x, y: l.y, ink: l.ink, seen: now })
+    labelFade.set(l.text, f)
+    draw(l.text, l.x, l.y, l.ink, Math.min(1, l.rank) * f.a * f.a * (3 - 2 * f.a))
+  }
+  // labels that lost their place fade where they last stood
+  for (const [text, f] of labelFade) {
+    if (placed.has(text)) continue
+    f.a -= dt * 3.5
+    if (f.a <= 0 || now - f.seen > 1500) {
+      labelFade.delete(text)
+      continue
+    }
+    draw(text, f.x, f.y, f.ink, f.a * f.a * (3 - 2 * f.a) * 0.9)
   }
   g.restore()
 }

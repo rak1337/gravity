@@ -378,7 +378,7 @@ export function Index({ onEnter }: { onEnter: (id: string, x: number, y: number)
             nodesRef.current[WORLDS.length] = el
           }}
           className="gx-node gx-node-film"
-          aria-label="Space: fly from the Sun through the Milky Way to Andromeda and an endless field of galaxies past it, and fall into a black hole"
+          aria-label="Space: the whole sky in photographs, to zoom into without end"
           style={{ '--r': `${nodes[WORLDS.length]?.r ?? 40}px`, '--i': 0 } as React.CSSProperties}
           onPointerEnter={() => setHover(WORLDS.length)}
           onPointerLeave={() => setHover(null)}

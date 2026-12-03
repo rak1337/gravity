@@ -28,7 +28,7 @@ const views = Object.fromEntries(WORLDS.map((w) => [w.id, lazy(() => fetchWorld(
 type Full = ComponentType<{ onLeave: () => void }>
 const loaders: Record<string, () => Promise<{ default: Full }>> = {
   film: () => import('./film/Film.tsx'),
-  space: () => import('./galaxy/Galaxy.tsx'),
+  space: () => import('./sky/Sky.tsx'),
   fly: () => import('./game/Game.tsx'),
   move: () => import('./move/Move.tsx'),
 }
@@ -208,7 +208,7 @@ export function App() {
         setGuide((g) => !g)
       } else if (e.key === 'Escape') {
         if (document.querySelector('.gx-guide[data-open="true"]')) setGuide(false)
-        else if (routeRef.current !== 'home') go('home', innerWidth / 2, innerHeight / 2)
+        else if (routeRef.current !== 'home' && routeRef.current !== 'space') go('home', innerWidth / 2, innerHeight / 2)
       }
     }
     addEventListener('keydown', key)

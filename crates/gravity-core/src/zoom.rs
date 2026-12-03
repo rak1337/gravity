@@ -46,6 +46,30 @@ pub struct Stage {
     pub now: f64,
     pub spans: Vec<Span>,
     pub marks: Vec<Mark>,
+    /// The major moons, for the stage that shows the planets.
+    pub moons: Vec<Moon>,
+}
+
+/// A moon on a circular orbit round its planet. Its place at stage time `t` is the planet's plus
+/// `a · (cos θ · e1 + sin θ · e2)`, with `θ = phase + rate · (t − now)`; `e2` already points the
+/// way the moon goes, so a retrograde moon needs nothing more. Orbit sizes and periods are measured
+/// mean values; the starting phases are spread out, not ephemeris positions.
+#[derive(Clone, Debug)]
+pub struct Moon {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub parent: &'static str,
+    /// Orbit radius and the moon's own radius, in the stage's length unit.
+    pub a: f64,
+    pub radius: f64,
+    /// The planet's radius, in the stage's length unit.
+    pub parent_radius: f64,
+    pub period_d: f64,
+    /// Radians per stage time unit.
+    pub rate: f64,
+    pub phase: f64,
+    pub e1: [f64; 3],
+    pub e2: [f64; 3],
 }
 
 /// km/s in parsecs per thousand years.
@@ -265,6 +289,7 @@ pub fn earth_moon(now_yr: f64, lat_deg: f64, days: f64, n: usize) -> Res<Stage> 
     ];
     earth.facts = vec![("speed_kms", Some(v_orbit)), ("sun_au", Some(r_au))];
     Ok(Stage {
+        moons: Vec::new(),
         id: "earth",
         path: Path {
             t: ts,
@@ -301,8 +326,59 @@ pub fn earth_moon(now_yr: f64, lat_deg: f64, days: f64, n: usize) -> Res<Stage> 
 
 // ── 2. The planets ───────────────────────────────────────────────────────────────────────────
 
+/// Pluto from the same JPL table as the planets (Standish, valid 1800–2050): a (AU), e, I, L, ϖ, Ω
+/// (degrees) at J2000, and their rates per Julian century.
+const PLUTO: ([f64; 6], [f64; 6]) = (
+    [
+        39.482_116_75,
+        0.248_827_30,
+        17.140_012_06,
+        238.929_038_33,
+        224.068_916_29,
+        110.303_936_84,
+    ],
+    [
+        -0.000_315_96,
+        0.000_051_70,
+        0.000_048_18,
+        145.207_805_15,
+        -0.040_629_42,
+        -0.011_834_82,
+    ],
+);
+
 pub fn planets(now_yr: f64, years: f64, n: usize) -> Res<Stage> {
-    let p = motion::planets(now_yr, 0.0, years, n, true)?;
+    let mut p = motion::planets(now_yr, 0.0, years, n, true)?;
+    // Pluto rides with the planets, on its own Kepler orbit carried along with the Sun
+    let pluto = {
+        let sun = p
+            .tracks
+            .iter()
+            .find(|t| t.id == "sun")
+            .expect("galactic run has the Sun");
+        let (el, rate) = (&PLUTO.0, &PLUTO.1);
+        let t0 = now_yr - 2000.0;
+        let mut tr = track("pluto", "Pluto", p.t.len());
+        for (i, &t) in p.t.iter().enumerate() {
+            let g = motion::ecl_to_gal(planet_at(el, rate, t0 + t));
+            tr.push([g[0] + sun.x[i], g[1] + sun.y[i], g[2] + sun.z[i]]);
+        }
+        tr.r =
+            p.t.iter()
+                .map(|&t| norm(planet_at(el, rate, t0 + t)))
+                .collect();
+        let (a, e) = (el[0], el[1]);
+        tr.facts = vec![
+            ("a_au", Some(a)),
+            ("e", Some(e)),
+            ("i_deg", Some(el[2])),
+            ("period_yr", Some(36000.0 / rate[3])),
+            ("perihelion_au", Some(a * (1.0 - e))),
+            ("aphelion_au", Some(a * (1.0 + e))),
+        ];
+        tr
+    };
+    p.tracks.push(pluto);
     let sun = p
         .tracks
         .iter()
@@ -319,6 +395,7 @@ pub fn planets(now_yr: f64, years: f64, n: usize) -> Res<Stage> {
         Some(if dz[i] > 0.0 { "north" } else { "south" }.into())
     });
     Ok(Stage {
+        moons: Vec::new(),
         id: "planets",
         path: p,
         centre: Some("sun"),
@@ -329,6 +406,164 @@ pub fn planets(now_yr: f64, years: f64, n: usize) -> Res<Stage> {
         spans: sp,
         marks,
     })
+    .map(|mut st| {
+        st.moons = moons();
+        st
+    })
+}
+
+/// Planet: id, mean radius (km), north pole as ICRS right ascension and declination (deg; IAU
+/// WGCCRE 2015). The Earth's Moon keeps close to the ecliptic, so its plane is the ecliptic's.
+const HOSTS: [(&str, f64, f64, f64); 6] = [
+    ("earth", 6_371.0, f64::NAN, f64::NAN),
+    ("mars", 3_389.5, 317.681, 52.887),
+    ("jupiter", 69_911.0, 268.057, 64.495),
+    ("saturn", 58_232.0, 40.589, 83.537),
+    ("uranus", 25_362.0, 257.311, -15.175),
+    ("neptune", 24_622.0, 299.36, 43.46),
+];
+
+/// Moon: id, name, planet, mean orbit radius (km), sidereal period (d, negative when retrograde),
+/// mean radius (km), tilt of the orbit from the planet's equator (deg). JPL Solar System Dynamics
+/// mean elements and physical parameters.
+const MOONS: [(&str, &str, &str, f64, f64, f64, f64); 20] = [
+    ("moon", "Moon", "earth", 384_400.0, 27.321_661, 1_737.4, 0.0),
+    ("phobos", "Phobos", "mars", 9_376.0, 0.318_91, 11.1, 0.0),
+    ("deimos", "Deimos", "mars", 23_463.2, 1.262_44, 6.2, 0.0),
+    ("io", "Io", "jupiter", 421_800.0, 1.769_138, 1_821.6, 0.0),
+    (
+        "europa", "Europa", "jupiter", 671_100.0, 3.551_181, 1_560.8, 0.5,
+    ),
+    (
+        "ganymede",
+        "Ganymede",
+        "jupiter",
+        1_070_400.0,
+        7.154_553,
+        2_634.1,
+        0.2,
+    ),
+    (
+        "callisto",
+        "Callisto",
+        "jupiter",
+        1_882_700.0,
+        16.689_018,
+        2_410.3,
+        0.3,
+    ),
+    ("mimas", "Mimas", "saturn", 185_539.0, 0.942_422, 198.2, 1.6),
+    (
+        "enceladus",
+        "Enceladus",
+        "saturn",
+        238_042.0,
+        1.370_218,
+        252.1,
+        0.0,
+    ),
+    (
+        "tethys", "Tethys", "saturn", 294_672.0, 1.887_802, 531.1, 1.1,
+    ),
+    ("dione", "Dione", "saturn", 377_415.0, 2.736_915, 561.4, 0.0),
+    ("rhea", "Rhea", "saturn", 527_068.0, 4.518_212, 763.8, 0.3),
+    (
+        "titan",
+        "Titan",
+        "saturn",
+        1_221_865.0,
+        15.945_421,
+        2_574.7,
+        0.3,
+    ),
+    (
+        "iapetus",
+        "Iapetus",
+        "saturn",
+        3_560_854.0,
+        79.321_5,
+        734.5,
+        15.5,
+    ),
+    (
+        "miranda", "Miranda", "uranus", 129_900.0, 1.413_479, 235.8, 4.3,
+    ),
+    ("ariel", "Ariel", "uranus", 190_900.0, 2.520_379, 578.9, 0.0),
+    (
+        "umbriel", "Umbriel", "uranus", 266_000.0, 4.144_177, 584.7, 0.1,
+    ),
+    (
+        "titania", "Titania", "uranus", 436_300.0, 8.705_872, 788.4, 0.1,
+    ),
+    (
+        "oberon", "Oberon", "uranus", 583_500.0, 13.463_239, 761.4, 0.1,
+    ),
+    (
+        "triton", "Triton", "neptune", 354_759.0, -5.876_854, 1_353.4, 23.1,
+    ),
+];
+
+fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+fn unit(a: [f64; 3]) -> [f64; 3] {
+    let n = norm(a);
+    [a[0] / n, a[1] / n, a[2] / n]
+}
+
+/// The major moons in the planets stage's galactic axes, lengths in AU and time in years.
+pub fn moons() -> Vec<Moon> {
+    let km = 1e3 / AU;
+    MOONS
+        .iter()
+        .enumerate()
+        .map(|(i, &(id, name, parent, a_km, period_d, r_km, tilt))| {
+            let &(_, pr, ra, dec) = HOSTS
+                .iter()
+                .find(|h| h.0 == parent)
+                .expect("every moon has a host");
+            // the published rotation is rounded, so renormalise
+            let pole = unit(if ra.is_nan() {
+                motion::ecl_to_gal([0.0, 0.0, 1.0])
+            } else {
+                let (ra, dec) = (ra.to_radians(), dec.to_radians());
+                mat(
+                    EQ_TO_GAL,
+                    [dec.cos() * ra.cos(), dec.cos() * ra.sin(), dec.sin()],
+                )
+            });
+            // the equator's ascending node on the galactic plane, then the orbit tipped about it
+            let node = unit(cross([0.0, 0.0, 1.0], pole));
+            let (s, c) = tilt.to_radians().sin_cos();
+            let q = cross(pole, node);
+            let n = [
+                pole[0] * c - q[0] * s,
+                pole[1] * c - q[1] * s,
+                pole[2] * c - q[2] * s,
+            ];
+            let e1 = node;
+            let dir = if period_d < 0.0 { -1.0 } else { 1.0 };
+            let e2 = cross(n, e1).map(|x| x * dir);
+            Moon {
+                id,
+                name,
+                parent,
+                a: a_km * km,
+                radius: r_km * km,
+                parent_radius: pr * km,
+                period_d: period_d.abs(),
+                rate: TAU * YEAR / (period_d.abs() * DAY),
+                // spread round the orbit by the golden angle: not an ephemeris phase
+                phase: (i as f64 * 2.399_963) % TAU,
+                e1,
+                e2,
+            }
+        })
+        .collect()
 }
 
 // ── 3. The neighbouring stars ────────────────────────────────────────────────────────────────
@@ -485,6 +720,7 @@ pub fn neighbours(from: f64, to: f64, n: usize) -> Res<Stage> {
     });
     let apex = [vs[0] / norm(vs), vs[1] / norm(vs), vs[2] / norm(vs)];
     Ok(Stage {
+        moons: Vec::new(),
         id: "neighbours",
         path: Path {
             t: ts,
@@ -533,6 +769,7 @@ pub fn galaxy(myr: f64, n: usize) -> Res<Stage> {
         Some(if s.z[i] > 0.0 { "north" } else { "south" }.into())
     });
     Ok(Stage {
+        moons: Vec::new(),
         id: "galaxy",
         path: p,
         centre: None,
@@ -557,6 +794,7 @@ pub fn local_group(gyr: f64, n: usize) -> Res<Stage> {
         Some(if dr < 0.0 { "closing" } else { "separating" }.into())
     });
     Ok(Stage {
+        moons: Vec::new(),
         id: "local_group",
         path: p,
         centre: None,
@@ -649,6 +887,7 @@ pub fn flow(m: Model, gyr: f64, n: usize) -> Res<Stage> {
     }
     let towards_norma = dot(dir, sky(CLUSTERS[4].2[0], CLUSTERS[4].2[1])) * LG_CMB[0];
     Ok(Stage {
+        moons: Vec::new(),
         id: "flow",
         path: Path {
             t: ts.clone(),
@@ -664,6 +903,7 @@ pub fn flow(m: Model, gyr: f64, n: usize) -> Res<Stage> {
                 ("towards_norma_kms", Some(towards_norma)),
                 ("norma_recession_kms", Some(m.h0 * CLUSTERS[4].2[2])),
                 ("norma_end_mpc", norma_end),
+                ("end_gyr", Some(gyr)),
                 ("h0", Some(m.h0)),
                 ("hubble_per_gyr", Some(h0_gyr)),
                 ("age_now_gyr", Some(age)),
@@ -760,6 +1000,7 @@ pub fn expansion(
     path.tracks = tracks;
     path.frame = "Proper distance from us, comoving galaxies on fixed directions";
     Ok(Stage {
+        moons: Vec::new(),
         id: "universe",
         path,
         centre: None,
@@ -775,12 +1016,13 @@ pub fn expansion(
 /// Every stage, smallest first.
 pub fn all(now_yr: f64, lat_deg: f64, m: Model) -> Res<Vec<Stage>> {
     Ok(vec![
-        earth_moon(now_yr, lat_deg, 29.6, 1400)?,
-        planets(now_yr, 12.0, 1500)?,
-        neighbours(-60.0, 1500.0, 1600)?,
-        galaxy(500.0, 1000)?,
-        local_group(10.0, 700)?,
-        flow(m, 10.0, 400)?,
+        // long spans, so the film's wakes can keep growing for minutes before the data runs out
+        earth_moon(now_yr, lat_deg, 120.0, 5600)?,
+        planets(now_yr, 120.0, 12000)?,
+        neighbours(-60.0, 5000.0, 3200)?,
+        galaxy(5000.0, 6000)?,
+        local_group(20.0, 1400)?,
+        flow(m, 30.0, 1000)?,
         expansion(m, 0.4, 30.0, 360, 72, 6.0)?,
     ])
 }
@@ -875,6 +1117,63 @@ mod tests {
         assert!((3.0..6.0).contains(&p.t), "{}", p.t);
         assert_eq!(lg.spans[0].id, "closing");
         assert!((lg.spans[0].to - p.t).abs() < 0.05);
+    }
+
+    #[test]
+    fn pluto_rides_with_the_planets_on_its_own_orbit() {
+        let s = planets(2026.9, 12.0, 200).unwrap();
+        let pl = s
+            .path
+            .tracks
+            .iter()
+            .find(|t| t.id == "pluto")
+            .expect("Pluto is in the planets stage");
+        // between perihelion (29.7 AU) and aphelion (49.3 AU), and near 35 AU in the 2020s
+        for &r in &pl.r {
+            assert!((29.6..49.4).contains(&r), "r = {r}");
+        }
+        assert!((33.0..37.0).contains(&pl.r[0]), "r now = {}", pl.r[0]);
+        // its period follows from the table's mean motion
+        let period = pl
+            .facts
+            .iter()
+            .find(|f| f.0 == "period_yr")
+            .unwrap()
+            .1
+            .unwrap();
+        assert!((period - 247.9).abs() < 0.5, "period = {period}");
+    }
+
+    #[test]
+    fn moons_keep_their_orbits_and_go_the_right_way() {
+        let s = planets(2026.9, 12.0, 200).unwrap();
+        assert_eq!(s.moons.len(), 20);
+        for m in &s.moons {
+            // an orthonormal orbit basis, the orbit well outside the planet
+            assert!((norm(m.e1) - 1.0).abs() < 1e-12 && (norm(m.e2) - 1.0).abs() < 1e-12);
+            assert!(dot(m.e1, m.e2).abs() < 1e-12);
+            assert!(m.a > 2.0 * m.parent_radius, "{}", m.id);
+            // one sidereal period is one turn
+            assert!(
+                (m.rate * m.period_d / 365.25 - TAU).abs() < 1e-3,
+                "{}",
+                m.id
+            );
+        }
+        let io = s.moons.iter().find(|m| m.id == "io").unwrap();
+        assert!((io.a * AU / 1e3 - 421_800.0).abs() < 1.0);
+        // Triton goes against Neptune's spin: its orbit normal points away from Neptune's pole
+        let tr = s.moons.iter().find(|m| m.id == "triton").unwrap();
+        let ga = s.moons.iter().find(|m| m.id == "titan").unwrap();
+        let ntr = cross(tr.e1, tr.e2);
+        let nga = cross(ga.e1, ga.e2);
+        assert!(norm(ntr) > 0.99 && norm(nga) > 0.99);
+        let (ra, dec) = (299.36_f64.to_radians(), 43.46_f64.to_radians());
+        let pole = mat(
+            EQ_TO_GAL,
+            [dec.cos() * ra.cos(), dec.cos() * ra.sin(), dec.sin()],
+        );
+        assert!(dot(ntr, pole) < -0.8);
     }
 
     #[test]

@@ -24,6 +24,8 @@ pub mod num;
 pub mod protocol;
 pub mod rays;
 pub mod scenarios;
+pub mod ship;
+pub mod sights;
 pub mod sr;
 pub mod universe;
 pub mod zoom;

@@ -760,6 +760,68 @@ export interface Ops {
           }
       ),
   ]
+  /** One frame of the explorer's ship under its warp rule: speed set by the nearest galaxy's edge. */
+  'ship.step': [
+    { x_ly: number; y_ly: number; z_ly: number; vx?: number; vy?: number; vz?: number; fx: number; fy: number; fz: number; throttle?: number; boost?: number; dt: number },
+    Labelled & {
+      x_ly: number
+      y_ly: number
+      z_ly: number
+      vx: number
+      vy: number
+      vz: number
+      speed_ly_s: number
+      /** The same speed as a multiple of c. */
+      speed_c: number
+      cruise_ly_s: number
+      scale_ly: number
+      inside: boolean
+      /** The galaxy that sets the scale, or '' far from every galaxy. */
+      galaxy: string
+      galaxy_name: string
+      /** Distance from that galaxy's centre, or -1. */
+      centre_ly: number
+    },
+  ]
+  /** The explorer's warp to a target: a smooth zoom and pan from one scale to another, sampled. */
+  'ship.trip': [
+    { distance_ly: number; from_scale_ly: number; to_scale_ly: number; n?: number },
+    Labelled & { distance_ly: number; duration_s: number; path: number; t: number[]; x: number[]; w: number[]; v: number[] },
+  ]
+  /** Real pictures of the sky: where each one is, how it is framed, how far its subject is. */
+  'sky.sights': [
+    Record<string, never>,
+    Labelled & {
+      /** Unit vectors, ICRS. */
+      galaxy_centre: number[]
+      galaxy_north: number[]
+      sights: {
+        id: string
+        name: string
+        kind: 'nebula' | 'cluster' | 'remnant' | 'galaxy' | 'collision' | 'lens' | 'deep'
+        what: string
+        ra_deg: number
+        dec_deg: number
+        l_deg: number
+        b_deg: number
+        width_deg: number
+        height_deg: number
+        /** How far north lies to the left of the picture's vertical. */
+        rotation_deg: number
+        /** How long the light has travelled, where it is published. */
+        distance_ly: number | null
+        /** Width at the subject, where flat space is good enough. */
+        across_ly: number | null
+        by: 'hubble' | 'webb' | 'eso' | 'survey'
+        credit: string
+        /** The original's size; 0 for a survey field. */
+        width_px: number
+        height_px: number
+        /** The picture this is another telescope's view of. */
+        of: string | null
+      }[]
+    },
+  ]
   'universe.near': [
     { x_ly: number; y_ly: number; z_ly?: number; radius_ly?: number; max?: number },
     Labelled & { count: number; truncated: boolean; center: number[]; radius_ly: number; galaxies: GalaxyInfo[] },
@@ -851,8 +913,27 @@ export interface ZoomStage extends Omit<MotionPath, 'level' | 't_unit' | 'len_un
   now: number
   spans: { row: string; id: string; from: number; to: number }[]
   marks: { row: string; id: string; t: number }[]
+  /** Major moons on circular orbits (planets stage only): place = planet + a·(cos θ·e1 + sin θ·e2),
+   *  θ = phase + rate·(t − now). Starting phases are spread out, not ephemeris positions. */
+  moons: ZoomMoon[]
   model: string
   kind: Evidence
+}
+
+export interface ZoomMoon {
+  id: string
+  name: string
+  parent: string
+  /** Orbit radius, moon radius and planet radius, in the stage's length unit. */
+  a: number
+  radius: number
+  parent_radius: number
+  period_d: number
+  /** Radians per stage time unit. */
+  rate: number
+  phase: number
+  e1: [number, number, number]
+  e2: [number, number, number]
 }
 
 /** A measurement of a·(γ − 1) + b·(β − 1) = value ± sigma. */

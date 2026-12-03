@@ -10,7 +10,7 @@
 // θ measured from the direction of motion in the galaxy's frame. These are picture effects;
 // the clock numbers on screen come from the engine.
 
-import { GLSL_COMMON, Governor, Stage, type Post, type Program, type V3 } from '../lib/gl.ts'
+import { GLSL_COMMON, Governor, Stage, type Post, type Program, type Reproj, type V3 } from '../lib/gl.ts'
 
 /** The galaxy model's shape, from the engine's galaxy.model (lengths in light years). */
 export interface Shape {
@@ -46,7 +46,8 @@ export interface Body {
   /** Centre relative to the camera. */
   c: V3
   r: number
-  /** 0 lava, 1 rocky, 2 ocean, 3 ice, 4 ice giant, 5 gas giant. */
+  /** 0 lava, 1 rocky, 2 ocean, 3 ice, 4 ice giant, 5 gas giant; the Solar System's own looks: 6 Mars,
+   * 7 Venus, 8 the Moon, 9 Saturn, 10 Neptune, 11 icy moon, 12 Io, 13 Titan, 14 Jupiter, 15 Mercury. */
   kind: number
   seed: number
   rings: boolean
@@ -54,6 +55,12 @@ export interface Body {
   axis: V3
   spin: number
   temp: number
+  /** A baked face (worlds.ts TEX layer): drawn sharp over the scene instead of inside it. */
+  tex?: number
+  /** Albedo tint on the baked face. */
+  tint?: V3
+  /** How wide its shadow falls on the others, as a share of its drawn radius (a moon drawn larger than life). */
+  shade?: number
 }
 
 export interface SystemScene {
@@ -70,6 +77,10 @@ export interface SystemScene {
   /** Star surface radiance in the same units. */
   glow: number
   bodies: Body[]
+  /** Faint fill light on the night side, as a share of the lit face. Decoration; 0 by default. */
+  fill?: number
+  /** Power of distance the starlight falls off with: 2, the inverse square, unless a view softens it. */
+  falloff?: number
 }
 
 export interface View {
@@ -98,10 +109,14 @@ export interface View {
   time: number
   /** Samples along each ray this frame. */
   steps: number
+  /** Brightness of the catalogued stars; 300 by default. */
+  pointGain?: number
   /** Frame number since the view last changed, for the progressive jitter. */
   frame: number
   /** Weight of this frame in the running average (1 starts afresh); undefined to skip averaging. */
   accum?: number
+  /** Reprojects the averaged history through a turn of the camera; the sky is at infinity. */
+  reproj?: Reproj
   /** Draws more geometry into the HDR scene after the stars, before bloom. */
   overlay?: (w: number, h: number) => void
   /** Post settings that replace the galaxy's own. */
@@ -125,7 +140,7 @@ const halton = (i: number, b: number) => {
   return r
 }
 
-const MAX_BODIES = 10
+const MAX_BODIES = 32
 
 const kindOf = (s: Shape) => (s.shape === 'elliptical' ? 1 : s.shape === 'irregular' ? 2 : 0)
 const seedVec = (seed: number): V3 => (seed ? [(seed % 1009) * 0.731, (seed % 2003) * 0.377, (seed % 503) * 1.13] : [0, 0, 0])
@@ -159,7 +174,7 @@ uniform vec4 gq[${MAX_OTHERS}];  // bulge over length, bulge boost, brightness, 
 // system
 uniform int sys;
 uniform vec3 starC; uniform float starR; uniform float starT; uniform int starKind; uniform float pulsar; uniform float beam;
-uniform float lightK; uniform float glowK;
+uniform float lightK; uniform float glowK; uniform float fillK; uniform float fallK;
 uniform int nb;
 uniform vec4 bc[${MAX_BODIES}];   // centre, radius
 uniform vec4 bk[${MAX_BODIES}];   // kind, seed, rings, temp
@@ -496,6 +511,80 @@ vec3 surface(int kind, float seed, vec3 m, float temp, out vec3 emit, out float 
   emit = vec3(0.0); clouds = 0.0; spec = 0.0;
   float lat = m.z;
   vec3 sp = m * 2.2 + seed * 13.7;
+  float lon = atan(m.y, m.x);
+  if (kind == 14 || kind == 9) {
+    // belts and zones with turbulent edges; Jupiter's Great Red Spot, Saturn's softer gold
+    float w = fbm3(vec3(m.xy * 3.0, lat * 14.0) + seed * 3.0);
+    float w2 = fbm3(vec3(m.xy * 9.0, lat * 30.0) + 7.0);
+    float b = lat * (kind == 14 ? 11.0 : 15.0) + w * 2.4 + w2 * 0.6;
+    float bands = sin(b) * 0.5 + 0.5;
+    float fine = sin(lat * 60.0 + w * 6.0) * 0.5 + 0.5;
+    vec3 zone = kind == 14 ? vec3(0.93, 0.87, 0.76) : vec3(0.93, 0.85, 0.66);
+    vec3 belt = kind == 14 ? vec3(0.62, 0.42, 0.28) : vec3(0.78, 0.64, 0.42);
+    vec3 a = mix(belt, zone, smoothstep(0.25, 0.75, bands));
+    a *= 0.9 + 0.12 * fine;
+    if (kind == 14) {
+      vec2 q = vec2((lon - 1.3) * 1.1, (lat + 0.37) * 4.2);
+      float r = length(q);
+      float swirl = fbm3(vec3(q * 4.0, 2.0) + vec3(cos(r * 9.0), sin(r * 9.0), 0.0));
+      float spot = smoothstep(0.22, 0.12, r + 0.05 * swirl);
+      a = mix(a, vec3(0.75, 0.36, 0.22) * (0.85 + 0.3 * swirl), spot);
+      a = mix(a, vec3(0.88, 0.9, 0.92), 0.25 * smoothstep(0.85, 0.97, abs(lat)));
+    } else {
+      a = mix(a, vec3(0.6, 0.66, 0.7), 0.35 * smoothstep(0.8, 0.95, lat));
+    }
+    return a;
+  }
+  if (kind == 10) {
+    float w = fbm3(vec3(m.xy * 2.0, lat * 7.0) + seed);
+    vec3 a = mix(vec3(0.16, 0.3, 0.75), vec3(0.3, 0.48, 0.9), sin(lat * 7.0 + w * 2.5) * 0.5 + 0.5);
+    float spot = smoothstep(0.2, 0.1, length(vec2((lon - 0.5) * 1.2, (lat + 0.3) * 4.0)));
+    float streak = smoothstep(0.03, 0.0, abs(lat + 0.15 + 0.03 * sin(lon * 3.0))) * smoothstep(0.4, 0.7, w);
+    a = mix(a, vec3(0.06, 0.1, 0.35), spot * 0.8);
+    return mix(a, vec3(0.92, 0.95, 1.0), streak * 0.8);
+  }
+  if (kind == 7) {
+    // a world of cloud: cream with faint chevrons
+    float w = fbm3(vec3(m.xy * 2.5 + vec2(time * 0.02, 0.0), lat * 5.0));
+    float chev = sin(lon * 2.0 + abs(lat) * 6.0 + w * 3.0) * 0.5 + 0.5;
+    return mix(vec3(0.88, 0.78, 0.58), vec3(0.98, 0.93, 0.8), chev * 0.6 + w * 0.4);
+  }
+  if (kind == 6) {
+    float h = fbm3(sp * 1.3) + 0.4 * vnoise3(sp * 6.0);
+    vec3 a = mix(vec3(0.42, 0.18, 0.09), vec3(0.78, 0.43, 0.24), smoothstep(0.45, 0.85, h));
+    float dark = smoothstep(0.5, 0.62, fbm3(sp * 0.8 + 3.0)) * step(abs(lat), 0.6);
+    a = mix(a, vec3(0.3, 0.16, 0.1), dark * 0.6);
+    return mix(a, vec3(0.95, 0.94, 0.92), smoothstep(0.86, 0.92, abs(lat) + 0.05 * h));
+  }
+  if (kind == 12) {
+    float h = fbm3(sp * 1.8);
+    vec3 a = mix(vec3(0.85, 0.75, 0.3), vec3(0.95, 0.9, 0.6), h);
+    float vents = smoothstep(0.7, 0.75, vnoise3(sp * 5.0));
+    a = mix(a, vec3(0.45, 0.2, 0.1), vents);
+    return mix(a, vec3(0.7, 0.5, 0.3), smoothstep(0.7, 0.95, abs(lat)) * 0.6);
+  }
+  if (kind == 13) {
+    float w = fbm3(vec3(m.xy, lat * 3.0) * 2.0 + seed);
+    return mix(vec3(0.78, 0.5, 0.2), vec3(0.9, 0.66, 0.32), w);
+  }
+  if (kind == 11) {
+    // ice with long cracks, tinted by the seed: white, grey or faintly pink
+    float h = fbm3(sp * 1.5);
+    float crack = smoothstep(0.03, 0.0, abs(fbm3(sp * 2.2 + 9.0) - 0.5));
+    vec3 tint = mix(vec3(0.9, 0.92, 0.95), vec3(0.88, 0.78, 0.74), fract(seed * 3.7));
+    vec3 a = tint * (0.7 + 0.35 * h);
+    return mix(a, vec3(0.55, 0.42, 0.35), crack * 0.6);
+  }
+  if (kind == 8 || kind == 15) {
+    // grey highlands, dark maria, bright young craters with rays
+    float maria = smoothstep(0.52, 0.6, fbm3(sp * 0.6 + 2.0)) * (kind == 8 ? 1.0 : 0.3);
+    float h = fbm3(sp * 2.0) + 0.5 * vnoise3(sp * 9.0);
+    vec3 hi = kind == 8 ? vec3(0.68, 0.66, 0.63) : vec3(0.62, 0.58, 0.54);
+    vec3 a = mix(hi, vec3(0.28, 0.28, 0.3), maria) * (0.8 + 0.3 * h);
+    float cr = vnoise3(sp * 14.0);
+    a *= 1.0 + 0.35 * smoothstep(0.08, 0.0, abs(cr - 0.7)) - 0.2 * smoothstep(0.72, 0.85, cr);
+    return a * (0.6 + 0.4 * fract(seed * 7.0 + 0.6));
+  }
   if (kind == 5) {
     float w = fbm3(vec3(m.xy * 2.0, lat * 9.0) + seed * 3.0);
     float bands = sin(lat * (14.0 + seed * 6.0) + w * 3.2) * 0.5 + 0.5;
@@ -561,13 +650,14 @@ vec3 systemRay(vec3 rd, float D, inout float alpha, inout float tHit){
     col = bb(starT * D) * Is * limb * gran * spots;
     alpha = 1.0; tHit = ts;
   }
-  // corona and glare, round the star and over everything in front of it
+  // corona and glare, round the star and over everything in front of it, fading out smoothly well
+  // before the star is behind the eye, so the haze never ends on a straight line across the sky
   vec3 oc = starC;
   float tc = max(dot(oc, rd), 0.0);
   float hd = length(oc - rd * tc) / starR;
   float corona = exp(-max(hd - 1.0, 0.0) * 3.0) * 0.6 + 0.08 / (1.0 + hd * hd * 0.02);
   float Ic = glowK / (1.0 + glowK / 1.4);
-  col += bb(starT * D) * (Ic * 0.35 + glowK * 0.004) * corona * (ts >= 0.0 ? 0.0 : 1.0) * step(0.0, dot(oc, rd));
+  col += bb(starT * D) * (Ic * 0.35 + glowK * 0.004) * corona * (ts >= 0.0 ? 0.0 : 1.0) * smoothstep(-0.1, 0.7, dot(normalize(oc), rd));
 
   // pulsar beams: two narrow cones about a magnetic axis tilted from the spin axis
   if (pulsar > 0.5) {
@@ -600,7 +690,7 @@ vec3 systemRay(vec3 rd, float D, inout float alpha, inout float tHit){
     vec3 L = normalize(starC - c);
     // illumination falls as the inverse square from the star, in units of the light at the body in focus
     float dl = length(starC - c);
-    float E = lightK / max(dl * dl, 1e-30);
+    float E = lightK / max(pow(dl, fallK), 1e-30);
     if (t >= 0.0 && t < tHit) {
       vec3 p = rd * t;
       vec3 n = normalize(p - c);
@@ -612,7 +702,8 @@ vec3 systemRay(vec3 rd, float D, inout float alpha, inout float tHit){
       float lit = max(ndl, 0.0);
       float term = smoothstep(-0.05, 0.12, ndl);
       vec3 sun = bb(starT) * E;
-      vec3 c1 = a * sun * lit;
+      // a faint fill so the night side keeps its shape against the dark
+      vec3 c1 = a * sun * (lit + fillK * (0.35 + 0.65 * max(dot(n, -rd), 0.0)) * (1.0 - term));
       if (kind == 2) {
         vec3 hv = normalize(L - rd);
         c1 += sun * spec * pow(max(dot(n, hv), 0.0), 60.0) * 0.6 * term;
@@ -620,25 +711,25 @@ vec3 systemRay(vec3 rd, float D, inout float alpha, inout float tHit){
         c1 = mix(c1, cloud, cl * 0.85);
         // city lights on the night side of temperate worlds
         float city = smoothstep(0.7, 0.9, vnoise3(m * 40.0 + seed)) * (1.0 - spec) * (1.0 - cl);
-        c1 += vec3(1.0, 0.7, 0.35) * city * (1.0 - term) * 0.002 * lightK;
+        c1 += vec3(1.0, 0.7, 0.35) * city * (1.0 - term) * 0.02 * E;
       }
-      c1 += emit * (1.0 - term * 0.6) * lightK * 0.05;
+      c1 += emit * (1.0 - term * 0.6) * E * 0.5;
       // the star's light passing through any planet's rings onto this one is left out
       col = c1;
       alpha = 1.0; tHit = t;
     }
     // atmosphere and haze rim on worlds that keep one
-    if (kind == 2 || kind == 4 || kind == 5) {
+    if (kind == 2 || kind == 4 || kind == 5 || kind == 6 || kind == 7 || kind == 9 || kind == 10 || kind == 13 || kind == 14) {
       vec3 oc2 = -c;
       float tb2 = -dot(oc2, rd);
       if (tb2 > 0.0 && tb2 < tHit + r) {
         float h2 = length(oc2 + rd * tb2) / r;
-        float rim = kind == 2 ? 1.045 : 1.02;
+        float rim = kind == 2 ? 1.045 : (kind == 6 ? 1.012 : (kind == 13 || kind == 7 ? 1.05 : 1.02));
         if (h2 < rim) {
           float thick = h2 < 1.0 ? smoothstep(0.85, 1.0, h2) : smoothstep(rim, 1.0, h2);
           vec3 pn = normalize(rd * tb2 - c);
           float day = smoothstep(-0.25, 0.4, dot(pn, L));
-          vec3 sky = kind == 2 ? vec3(0.3, 0.55, 1.0) : (kind == 4 ? vec3(0.4, 0.75, 1.0) : vec3(0.9, 0.75, 0.55));
+          vec3 sky = kind == 2 ? vec3(0.3, 0.55, 1.0) : (kind == 4 || kind == 10 ? vec3(0.4, 0.75, 1.0) : (kind == 6 ? vec3(0.9, 0.55, 0.4) : (kind == 13 ? vec3(0.95, 0.6, 0.25) : vec3(0.9, 0.75, 0.55))));
           col += sky * thick * day * E * bb(starT) * 0.5;
         }
       }
@@ -938,6 +1029,8 @@ export class GalaxyRenderer {
             .set('beam', s.beam)
             .set('lightK', s.light)
             .set('glowK', s.glow)
+            .set('fillK', s.fill ?? 0)
+            .set('fallK', s.falloff ?? 2)
             .int('nb', Math.min(s.bodies.length, MAX_BODIES))
           const bc = new Float32Array(MAX_BODIES * 4)
           const bk = new Float32Array(MAX_BODIES * 4)
@@ -963,6 +1056,7 @@ export class GalaxyRenderer {
           }
         : undefined,
       v.accum,
+      v.reproj,
     )
   }
 
@@ -977,7 +1071,7 @@ export class GalaxyRenderer {
     gl.uniform1f(this.u('aspect'), w / h)
     gl.uniform1f(this.u('eta'), v.eta)
     gl.uniform3f(this.u('vdir'), v.vdir[0], v.vdir[1], v.vdir[2])
-    gl.uniform1f(this.u('gainP'), 300.0)
+    gl.uniform1f(this.u('gainP'), v.pointGain ?? 300.0)
     gl.uniform1f(this.u('pxH'), h / 900)
     gl.uniform1f(this.u('time'), v.time)
     gl.uniform1i(this.u('pick'), v.pick)

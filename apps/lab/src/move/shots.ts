@@ -21,26 +21,21 @@ export interface Shot {
   window: number
   /** Seconds the film holds here before moving out. */
   hold: number
+  /** A planet the shot is framed on, by track id, instead of the stage's centre. */
+  aim?: string
   title: string
   line: (s: ZoomStage, f: Facts) => string
+}
+
+/** A moon's period as the engine gives it, days. */
+const days = (s: ZoomStage, id: string): string => {
+  const m = s.moons?.find((x) => x.id === id)
+  return m ? sci(Math.abs(m.period_d), 3) : '?'
 }
 
 export type Facts = (id: string | null, key: string, digits?: number) => string
 
 export const SHOTS: Shot[] = [
-  {
-    key: 'you',
-    stage: 'earth',
-    name: 'You',
-    view: 1.9e4,
-    rate: 0.16,
-    trail: 0.02,
-    window: 2.2,
-    hold: 9,
-    title: 'You, on a turning Earth',
-    line: (_, f) =>
-      `At ${f(null, 'lat_deg', 2)}° north you ride the spin at ${f(null, 'spin_kms')} km/s, and one turn against the stars takes ${f(null, 'sidereal_day_h')} hours. The Earth itself is running round the Sun at ${f(null, 'earth_orbit_kms')} km/s, so the line you trace is almost straight.`,
-  },
   {
     key: 'moon',
     stage: 'earth',
@@ -53,6 +48,34 @@ export const SHOTS: Shot[] = [
     title: 'The Earth and the Moon',
     line: (_, f) =>
       `The Moon goes round once every ${f(null, 'moon_period_d')} days at about ${f('moon', 'speed_kms')} km/s. Both swing round a shared centre that stays inside the Earth, and the pair moves on round the Sun as one.`,
+  },
+  {
+    key: 'jupiter',
+    stage: 'planets',
+    name: "Jupiter's moons",
+    aim: 'jupiter',
+    view: 0.0108,
+    rate: 0.0024,
+    trail: 0.0006,
+    window: 0.05,
+    hold: 14,
+    title: 'Jupiter and its moons',
+    line: (s) =>
+      `Io goes round Jupiter every ${days(s, 'io')} days, Europa every ${days(s, 'europa')}, Ganymede every ${days(s, 'ganymede')} and Callisto every ${days(s, 'callisto')}. Jupiter carries all four round the Sun, and the Sun carries them all through the galaxy.`,
+  },
+  {
+    key: 'saturn',
+    stage: 'planets',
+    name: "Saturn's moons",
+    aim: 'saturn',
+    view: 0.0105,
+    rate: 0.004,
+    trail: 0.0008,
+    window: 0.08,
+    hold: 14,
+    title: 'Saturn and its moons',
+    line: (s) =>
+      `Titan, larger than Mercury, takes ${days(s, 'titan')} days to go round Saturn; Mimas, just outside the rings, takes ${days(s, 'mimas')}. Each orbit lies in Saturn's equator, tipped with the planet.`,
   },
   {
     key: 'inner',
@@ -86,7 +109,7 @@ export const SHOTS: Shot[] = [
     name: 'Nearby stars',
     view: 7.5,
     rate: 42,
-    trail: 420,
+    trail: 28,
     window: 1560,
     hold: 20,
     title: 'Among the neighbouring stars',
@@ -130,7 +153,7 @@ export const SHOTS: Shot[] = [
     hold: 14,
     title: 'Falling toward the Great Attractor',
     line: (_, f) =>
-      `The Local Group moves at ${f(null, 'lg_cmb_kms')} km/s against the cosmic background, ${f(null, 'towards_norma_kms')} km/s of it toward the Norma Cluster. Yet Norma recedes at ${f(null, 'norma_recession_kms')} km/s with the expansion, so in ten billion years it is ${f(null, 'norma_end_mpc')} Mpc away. We fall toward it and never arrive.`,
+      `The Local Group moves at ${f(null, 'lg_cmb_kms')} km/s against the cosmic background, ${f(null, 'towards_norma_kms')} km/s of it toward the Norma Cluster. Yet Norma recedes at ${f(null, 'norma_recession_kms')} km/s with the expansion, so ${f(null, 'end_gyr', 2)} billion years from now it is ${f(null, 'norma_end_mpc')} Mpc away. We fall toward it and never arrive.`,
   },
   {
     key: 'universe',
@@ -239,6 +262,7 @@ const C: Record<string, Rgb> = {
   saturn: [236, 206, 140],
   uranus: PRINT.teal,
   neptune: PRINT.cobalt,
+  pluto: [214, 190, 168],
   milky_way: PRINT.foam,
   andromeda: PRINT.violet,
   local_group: PRINT.gold,

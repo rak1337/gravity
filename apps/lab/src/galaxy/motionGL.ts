@@ -3,8 +3,9 @@
 // target before bloom and tone mapping, so they glow together. Motion.tsx hands over geometry in
 // scene units, built from the engine's samples; this file only draws it.
 
-import { GLSL_COMMON, Program, type Post, type V3 } from '../lib/gl.ts'
-import { GalaxyRenderer, type Shape } from './render.ts'
+import { GLSL_COMMON, Program, type Post, type Reproj, type V3 } from '../lib/gl.ts'
+import { GalaxyRenderer, type Other, type Shape, type SystemScene } from './render.ts'
+import { Worlds } from './worlds.ts'
 
 export interface Cam {
   eye: V3
@@ -24,7 +25,7 @@ export const DSK_FLOATS = 15
 /** Ribbon modes, read by the vertex shader. */
 export const MODE = { still: 0, trail: 1, dash: 2, comoving: 3, hubble: 4, now: 5 } as const
 /** Sprite kinds. */
-export const KIND = { star: 0, planet: 1, sun: 2, ring: 3, core: 4 } as const
+export const KIND = { star: 0, planet: 1, sun: 2, ring: 3, core: 4, grain: 5 } as const
 
 const PROJ = `
 uniform vec3 eye;
@@ -108,11 +109,15 @@ ${PROJ}
 uniform float inf, alpha;
 out vec3 vCol;
 out vec3 vInfo;
+out float vSize;
 void main(){
   vec3 v = inf > 0.5 ? lookT * aPos : lookT * (aPos - eye);
+  vSize = 0.0;
   if (v.z < 1e-3) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; vCol = vec3(0.0); vInfo = vec3(0.0); return; }
   gl_Position = vec4(v.x / (tanHalf * aspect), v.y / tanHalf, 0.0, v.z);
-  gl_PointSize = aInfo.x * pxk;
+  // a grain is never smaller than a few device pixels, so its dot lands whole on the grid
+  gl_PointSize = aInfo.y > 4.5 ? max(3.0, aInfo.x * pxk) : aInfo.x * pxk;
+  vSize = gl_PointSize;
   vCol = aCol.rgb * aCol.a * alpha;
   vInfo = aInfo.yzw;
 }`
@@ -121,6 +126,7 @@ const SPR_F = `#version 300 es
 precision highp float;
 in vec3 vCol;
 in vec3 vInfo;
+in float vSize;
 out vec4 o;
 void main(){
   vec2 q = gl_PointCoord * 2.0 - 1.0;
@@ -158,9 +164,13 @@ void main(){
   } else if (kind < 3.5) {
     // the chosen body's ring
     c = vCol * smoothstep(0.06, 0.0, abs(r - 0.82));
-  } else {
+  } else if (kind < 4.5) {
     // a galactic core or a point of reference: a soft glow without spikes
     c = vCol * (exp(-r * r * 14.0) + 0.25 * exp(-r * 4.0));
+  } else {
+    // a grain: a crisp dot about a device pixel across, measured in pixels so it survives being small
+    float rp = r * vSize * 0.5;
+    c = vCol * exp(-rp * rp * 1.1);
   }
   o = vec4(c * edge, 0.0);
 }`
@@ -249,6 +259,45 @@ void main(){
   o = vec4(c, 0.0);
 }`
 
+/** The photographed sky (Solar System Scope's Milky Way, CC BY 4.0) at infinity. The picture is in
+ * galactic longitude and latitude, longitude rising to the left and south at the top. Mipmaps are
+ * sampled with the gradient of whichever side of the seam is smooth, so no line shows where it wraps. */
+const PHOTO_F = `#version 300 es
+precision highp float;
+in vec2 uv;
+uniform sampler2D sky;
+uniform mat3 look;
+uniform vec3 gx, gy, gz;
+uniform float tanHalf, gain;
+uniform vec2 res;
+out vec4 o;
+void main(){
+  vec2 ndc = uv * 2.0 - 1.0;
+  vec3 d = normalize(look * vec3(ndc.x * tanHalf * res.x / res.y, ndc.y * tanHalf, 1.0));
+  float l = atan(dot(d, gy), dot(d, gx));
+  float b = asin(clamp(dot(d, gz), -1.0, 1.0));
+  vec2 t = vec2(0.5 - l / 6.2831853, 0.5 + b / 3.14159265);
+  vec2 t2 = vec2(fract(t.x + 0.5), t.y);
+  vec2 dx = dFdx(t), dy = dFdy(t);
+  vec2 dx2 = dFdx(t2), dy2 = dFdy(t2);
+  if (abs(dx2.x) + abs(dy2.x) < abs(dx.x) + abs(dy.x)) { dx = dx2; dy = dy2; }
+  vec3 c = textureGrad(sky, t, dx, dy).rgb;
+  // The glow of the band comes from a blurred level; the stars are what stands above it. Through a
+  // long lens a star in the photograph would swell into a soft disc, so the further the picture is
+  // magnified the more its stars are narrowed back to points.
+  vec2 sz = vec2(textureSize(sky, 0));
+  float lod = log2(max(1e-4, max(length(dx * sz), length(dy * sz))));
+  vec3 bg = textureLod(sky, t, max(lod, 0.0) + 3.0).rgb;
+  vec3 st = max(c - bg, 0.0);
+  float pk = max(st.r, max(st.g, st.b));
+  float p = 1.5 + clamp(-lod, 0.0, 3.0) * 0.9;
+  st *= pk > 1e-5 ? pow(pk, p - 1.0) : 0.0;
+  // keep the black between the stars black, and lift the faint band
+  float L = dot(bg, vec3(0.2126, 0.7152, 0.0722));
+  bg *= L / (L + 0.012) * 1.6;
+  o = vec4((bg + st) * gain, 0.0);
+}`
+
 class GP {
   readonly p: WebGLProgram
   private loc = new Map<string, WebGLUniformLocation | null>()
@@ -324,10 +373,38 @@ export interface Frame {
    * The galaxy as backdrop, or null for open space. `B` turns a scene direction into the
    * galaxy's frame (row-major 3 × 3); `pos` is the galaxy camera in light years.
    */
-  galaxy: { pos: V3; B: number[]; gain: number } | null
+  galaxy: {
+    pos: V3
+    B: number[]
+    gain: number
+    /** false leaves out the home galaxy's volume, keeping the far sky and any others. */
+    volume?: boolean
+    /** How many unresolved stars to draw, 0 to 1. */
+    inside?: number
+    /** Galaxies seen from outside, centred relative to the camera in light years. */
+    others?: Other[]
+    /** A ray-traced star system, in its own units relative to the camera. */
+    system?: SystemScene | null
+    /** Nearest distance the volume is marched from, light years. */
+    near?: number
+    /** Post-processing overrides. */
+    post?: Partial<Post>
+    /** The catalogued stars round the camera, drawn sharp over the volume, and the one picked. */
+    points?: boolean
+    pointGain?: number
+    pick?: number
+    /** A touch of aberration toward the way of travel, for the feel of speed. */
+    eta?: number
+    vdir?: V3
+    /** Samples along each ray while the view moves and once it holds. */
+    steps?: [number, number]
+  } | null
   /** Faint nebulosity in open space, 0 to 1, and its colour. */
   neb: number
   nebTint: V3
+  /** The photographed sky: how much of it, its brightness, and the galactic axes in scene directions
+   * (toward the centre, toward longitude 90°, the north pole). */
+  photo?: { a: number; gain: number; gx: V3; gy: V3; gz: V3 }
   exposure: number
   /** Fraction of the window played, for the trails. */
   cursor: number
@@ -358,6 +435,14 @@ export class MotionScene {
   private bStar: Buf
   private bDsk: Buf
   private n = 0
+  private tick = 0
+  private lastCam: Reproj['cur'] | null = null
+  private lastPos: number[] | null = null
+  private worlds: Worlds
+  private photoP: Program
+  private photoT: WebGLTexture | null = null
+  private photoImg: ImageBitmap | null = null
+  private photoDone = false
 
   constructor(canvas: HTMLCanvasElement, shape: Shape) {
     this.gr = new GalaxyRenderer(canvas, shape)
@@ -370,7 +455,37 @@ export class MotionScene {
     this.bSpr = buffer(gl, [3, 4, 4])
     this.bStar = buffer(gl, [3, 4, 4])
     this.bDsk = buffer(gl, [3, 3, 3, 4, 2], true)
+    this.worlds = new Worlds(gl, this.gr.stage.float)
+    this.photoP = this.gr.stage.program(PHOTO_F)
     this.setStars()
+    const max = Math.min(8192, gl.getParameter(gl.MAX_TEXTURE_SIZE) as number)
+    fetch(`${import.meta.env.BASE_URL}maps/sky.jpg`)
+      .then((r) => (r.ok ? r.blob() : Promise.reject(new Error('sky'))))
+      .then((b) => createImageBitmap(b, { imageOrientation: 'none', colorSpaceConversion: 'none', premultiplyAlpha: 'none', resizeWidth: max, resizeHeight: max / 2, resizeQuality: 'high' }))
+      .then((img) => (this.photoImg = img))
+      .catch(() => (this.photoDone = true))
+  }
+
+  private photoUpload() {
+    const img = this.photoImg
+    if (!img) return
+    const gl = this.gl
+    const t = gl.createTexture()!
+    gl.bindTexture(gl.TEXTURE_2D, t)
+    gl.texStorage2D(gl.TEXTURE_2D, Math.floor(Math.log2(img.width)) + 1, gl.SRGB8_ALPHA8, img.width, img.height)
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, img)
+    gl.generateMipmap(gl.TEXTURE_2D)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+    const aniso = gl.getExtension('EXT_texture_filter_anisotropic')
+    if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 8)
+    img.close()
+    this.photoImg = null
+    this.photoT = t
+    this.photoDone = true
   }
 
   private upload(b: Buf, data: Float32Array, n: number, usage: number) {
@@ -407,6 +522,16 @@ export class MotionScene {
     this.upload(this.bStar, d, N, this.gl.STATIC_DRAW)
   }
 
+  /** Loads what the scene still needs, a step a call; true once the first moving frame cannot stall. */
+  warm(): boolean {
+    if (!this.worlds.warm()) return false
+    if (this.photoImg) {
+      this.photoUpload()
+      return false
+    }
+    return this.photoDone
+  }
+
   render(F: Frame) {
     const gr = this.gr
     const gl = this.gl
@@ -414,8 +539,30 @@ export class MotionScene {
     const tanHalf = Math.tan(cam.fov / 2)
     const look = [...cam.right, ...cam.up, ...cam.fwd]
     this.n = F.still ? this.n + 1 : 1
-    const accum = this.n > 40 ? 0 : 1 / this.n
+    this.tick++
+    // The sky is ray-marched with jitter, so one frame alone is grainy. Its frames are averaged, each
+    // pixel's history looked up where its direction fell in the last frame, which is exact for a sky
+    // at infinity however the camera turns. Moving through the sky itself (parallax, in the outer
+    // stages) still refreshes it faster, so nothing drags.
+    const aspect = F.cw / F.ch
+    const here = { r: [...cam.right] as V3, u: [...cam.up] as V3, f: [...cam.fwd] as V3, tx: tanHalf * aspect, ty: tanHalf }
+    const reproj: Reproj | undefined = this.lastCam ? { cur: here, prev: this.lastCam } : undefined
+    this.lastCam = here
+    const gp = F.galaxy?.pos
+    const lp = this.lastPos
+    const rel = gp && lp ? Math.hypot(gp[0] - lp[0], gp[1] - lp[1], gp[2] - lp[2]) / Math.max(1e-9, Math.hypot(gp[0], gp[1], gp[2])) : 0
+    this.lastPos = gp ? [...gp] : null
+    const moving = !reproj ? 1 : rel < 2e-4 ? 0.14 : rel < 2e-3 ? 0.3 : rel < 1e-2 ? 0.6 : 1
+    const accum = F.still ? (this.n > 40 ? 0 : 1 / this.n) : moving
     const post: Partial<Post> = { exposure: F.exposure, bloom: 0.55, threshold: 1.1, vignette: 0.42, adapt: 0, key: 0.035, black: 0.003 }
+
+    const scale = gr.governor.scale
+    const G = F.galaxy
+    const B = G?.B
+    const m = (v: V3): V3 => (B ? [B[0]! * v[0] + B[1]! * v[1] + B[2]! * v[2], B[3]! * v[0] + B[4]! * v[1] + B[5]! * v[2], B[6]! * v[0] + B[7]! * v[1] + B[8]! * v[2]] : v)
+    const sys = G?.system ?? null
+    const sharp = sys ? sys.bodies.filter((b) => b.tex !== undefined) : []
+    const sysRest = sys && sharp.length ? { ...sys, bodies: sys.bodies.filter((b) => b.tex === undefined) } : sys
 
     const overlay = (w: number, h: number) => {
       gl.enable(gl.BLEND)
@@ -425,6 +572,24 @@ export class MotionScene {
         p.f('eye', ...cam.eye)
         gl.uniformMatrix3fv(p.u('lookT'), true, look)
         p.f('tanHalf', tanHalf).f('aspect', w / h).f('pxk', h / F.cssH).f('res', w, h)
+      }
+      const ph = F.photo
+      if (ph && ph.a > 0 && this.photoT) {
+        const st = gr.stage
+        gl.bindVertexArray(st.vao)
+        gl.activeTexture(gl.TEXTURE0)
+        gl.bindTexture(gl.TEXTURE_2D, this.photoT)
+        this.photoP
+          .use()
+          .set('look', look)
+          .set('tanHalf', tanHalf)
+          .set('res', [w, h])
+          .set('gx', [...ph.gx])
+          .set('gy', [...ph.gy])
+          .set('gz', [...ph.gz])
+          .set('gain', ph.a * ph.gain)
+          .int('sky', 0)
+        gl.drawArrays(gl.TRIANGLES, 0, 3)
       }
       if (F.stars > 0 && this.bStar.n) {
         common(this.spr)
@@ -450,14 +615,15 @@ export class MotionScene {
         gl.bindVertexArray(this.bSpr.vao)
         gl.drawArrays(gl.POINTS, 0, this.bSpr.n)
       }
+      // the worlds last, solid over the trails and glows that pass behind them
+      if (sys && sharp.length) {
+        this.worlds.draw({ w, h, look: [...m(cam.right), ...m(cam.up), ...m(cam.fwd)], tanHalf, time: F.time, sys, bodies: sharp })
+        gl.blendFunc(gl.ONE, gl.ONE)
+      }
       gl.bindVertexArray(null)
     }
 
-    const scale = gr.governor.scale
-    const G = F.galaxy
-    if (G && G.gain > 1e-4) {
-      const B = G.B
-      const m = (v: V3): V3 => [B[0]! * v[0] + B[1]! * v[1] + B[2]! * v[2], B[3]! * v[0] + B[4]! * v[1] + B[5]! * v[2], B[6]! * v[0] + B[7]! * v[1] + B[8]! * v[2]]
+    if (G && (G.gain > 1e-4 || G.others?.length || G.system || G.volume === false)) {
       gr.render(
         {
           pos: G.pos,
@@ -465,22 +631,27 @@ export class MotionScene {
           up: m(cam.up),
           fwd: m(cam.fwd),
           fov: cam.fov,
-          vdir: [0, 0, 1],
-          eta: 0,
-          near: 2,
+          vdir: G.vdir ?? [0, 0, 1],
+          eta: G.eta ?? 0,
+          near: G.near ?? 2,
           gain: 0.03 * G.gain,
           exposure: F.exposure,
           adapt: 0,
           dt: F.dt,
-          points: false,
-          system: null,
-          pick: -1,
+          points: G.points ?? false,
+          pointGain: G.pointGain,
+          system: sysRest,
+          volume: G.volume,
+          inside: G.inside,
+          others: G.others,
+          pick: G.pick ?? -1,
           time: F.time,
-          steps: this.n > 2 ? 40 : 56,
-          frame: F.still ? this.n : 0,
+          steps: G.steps ? (this.n > 2 ? G.steps[1] : G.steps[0]) : this.n > 2 ? 40 : 56,
+          frame: this.tick,
           accum,
+          reproj,
           overlay,
-          post,
+          post: G.post ? { ...post, ...G.post } : post,
         },
         F.cw,
         F.ch,
@@ -499,6 +670,7 @@ export class MotionScene {
         F.time,
         overlay,
         accum,
+        reproj,
       )
     }
   }
@@ -510,6 +682,7 @@ export class MotionScene {
       gl.deleteBuffer(b.buf)
       gl.deleteVertexArray(b.vao)
     }
+    this.worlds.dispose()
     this.gr.dispose()
   }
 }
@@ -582,6 +755,24 @@ export class Ribbons {
     // repeat the last vertex so the next line starts with a degenerate join
     const p = pts[n - 1]!
     this.push(p, pts[n - 2]!, p, col, 1, s ? s[n - 1]! : 1, width, mode, trail)
+  }
+  /** One line with its own colour (linear rgb × intensity, alpha) and width (CSS px) at every point. */
+  strip(pts: number[][], cols: number[][], widths: number[]) {
+    const n = pts.length
+    if (n < 2) return
+    const first = this.n
+    for (let i = 0; i < n; i++) {
+      const p = pts[i]!
+      const prev = pts[Math.max(0, i - 1)]!
+      const next = pts[Math.min(n - 1, i + 1)]!
+      const c = cols[i]!
+      const w = widths[i]!
+      if (i === 0 && first > 0) this.push(p, prev, next, c, -1, 0, w, MODE.still, 1)
+      this.push(p, prev, next, c, -1, 0, w, MODE.still, 1)
+      this.push(p, prev, next, c, 1, 0, w, MODE.still, 1)
+    }
+    const p = pts[n - 1]!
+    this.push(p, pts[n - 2]!, p, cols[n - 1]!, 1, 0, widths[n - 1]!, MODE.still, 1)
   }
   /** A circle of radius r about (cx, cy) at height z, in the plane. */
   circle(r: number, z: number, col: number[], width: number, mode: number = MODE.still, dashes = 0, segs = 160) {

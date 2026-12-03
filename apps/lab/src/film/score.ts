@@ -94,7 +94,7 @@ const PHRASES: Note[][] = [
 ]
 
 /** A huge dark hall: decorrelated noise in each ear, after a short pause, decaying and darkening. */
-function hall(ctx: BaseAudioContext, seconds: number, pre = 0.06) {
+export function hall(ctx: BaseAudioContext, seconds: number, pre = 0.06) {
   const sr = ctx.sampleRate
   const n = Math.round(sr * seconds)
   const lead = Math.round(sr * pre)

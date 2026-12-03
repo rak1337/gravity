@@ -5,17 +5,20 @@
 // Every number on screen is the engine's; the picture is the renderer's (render.ts).
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { GalaxyInfo, GalaxySystem, ResultOf, StarKind } from '@gravity/engine'
-import { ask, channel } from '../lib/engine.ts'
+import { ask, channel, inline } from '../lib/engine.ts'
 import { reducedMotion, useEngine, useFrame, useLatest, useSize } from '../lib/hooks.ts'
-import { cross, dot, norm, rotate, type V3 } from '../lib/gl.ts'
+import { cross, dot, norm, rotate, type Reproj, type V3 } from '../lib/gl.ts'
 import { SpacetimeRenderer, kerrGeometry } from '../lib/spacetime.ts'
 import { duration, length, sci } from '../lib/format.ts'
 import { GalaxyRenderer, type Body, type Other, type Shape, type View } from './render.ts'
 import Motion from './Motion.tsx'
+import { MotionScene } from './motionGL.ts'
 import './galaxy.css'
 
 type Mode = 'fly' | 'map' | 'trip' | 'system' | 'hole' | 'fall' | 'jump' | 'motion'
 type Rocket = ResultOf<'sr.rocket'>
+type Flight = ResultOf<'ship.step'>
+type Warp = ResultOf<'ship.trip'>
 type Infall = ResultOf<'kerr.infall'>
 type System = GalaxySystem & { distance_ly?: number }
 interface Target {
@@ -49,6 +52,15 @@ const SYS_WARPS = [
   { label: 'A day', yr: 1 / 365.25 },
   { label: 'A month', yr: 1 / 12 },
 ]
+/** The catalogued galaxies the places list can take you to. */
+const GALAXIES: [string, string][] = [
+  ['milky_way', 'The Milky Way'],
+  ['lmc', 'Large Magellanic Cloud'],
+  ['smc', 'Small Magellanic Cloud'],
+  ['m31', 'Andromeda'],
+  ['m33', 'Triangulum'],
+  ['m87', 'M87'],
+]
 const FINDS: { kind: 'black_hole' | 'pulsar' | 'temperate' | 'white_dwarf'; label: string }[] = [
   { kind: 'black_hole', label: 'Black hole' },
   { kind: 'pulsar', label: 'Pulsar' },
@@ -62,7 +74,7 @@ const GEARS = [
   { label: 'Cruise', thr: 0.65 },
   { label: 'Warp', thr: 1 },
 ]
-/** Throttle 0 to 1 sweeps four decades of speed, up to this many sizes of the home galaxy a second. */
+/** The engine's full-throttle share of the local scale a second, and the decades the throttle sweeps. */
 const TOP = 0.12
 const DECADES = 4
 const smooth = (u: number) => u * u * u * (u * (u * 6 - 15) + 10)
@@ -246,15 +258,28 @@ export default function Galaxy({ onLeave }: { onLeave: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const holeCanvas = useRef<HTMLCanvasElement>(null)
   const rt = useRef<GalaxyRenderer | null>(null)
+  /** The film's renderer, which owns `rt`: the photographed sky, its grade, its averaging. */
+  const scene = useRef<MotionScene | null>(null)
+  const warm = useRef(false)
+  /** The galactic axes in the Milky Way's own frame, and where the Sun is in it: the photographed sky
+   * is the sky seen from the Sun, so it is shown near the Sun and fades out away from it. */
+  const skyAxes = useRef<{ sun: V3; gx: V3; gy: V3; gz: V3 } | null>(null)
   const hole = useRef<SpacetimeRenderer | null>(null)
   const still = useMemo(reducedMotion, [])
 
-  const ship = useRef({ world: first.world, fwd: first.fwd, up: first.up, eta: 0, thr: 0, thrGoal: 0, boost: 0, tau: 0, t: 0 })
+  const ship = useRef({ world: first.world, vel: [0, 0, 0] as V3, fwd: first.fwd, up: first.up, eta: 0, thr: 0, thrGoal: 0, boost: 0, tau: 0, t: 0, fly: null as Flight | null })
   // the chase camera trails the ship's heading; bank and fov follow the turn and the speed
   const cam = useRef({ fwd: first.fwd, up: first.up, bank: 0, fovK: 0, prevFwd: first.fwd, show: 1 })
   const homeRef = useRef<GalaxyInfo | null>(null)
   const gals = useRef<GalaxyInfo[]>([])
   const keys = useRef(new Set<string>())
+  /** Turn rates, eased toward what the keys ask, and drag still to be turned through. */
+  const steer = useRef({ yaw: 0, pitch: 0, roll: 0, dragYaw: 0, dragPitch: 0 })
+  /** The picture fades in once the galaxy and the stars round you are in. */
+  const fade = useRef(0)
+  /** The autopilot's place in its round of sights, and how long it lingers before the next. */
+  const tour = useRef<{ i: number; wait: number; list: string[] } | null>(null)
+  const [touring, setTouring] = useState(false)
   const mapK = useRef(0)
   const mapYaw = useRef(0)
   const mapD = useRef({ d: 1.3e5, goal: 1.3e5 })
@@ -262,7 +287,7 @@ export default function Galaxy({ onLeave }: { onLeave: () => void }) {
   const holeOrbit = useRef({ r: 30, goal: 30, theta: 80, phi: 0.6, yaw: 0, pitch: 0 })
   const simT = useRef(0)
   const clock = useRef(0)
-  const trip = useRef<{ start: V3; dir: V3; D: number; wall: number; began: number; to: Target; plan: Rocket | null; sys: ReturnType<typeof ask<'galaxy.system'>> | null } | null>(null)
+  const trip = useRef<{ start: V3; dir: V3; D: number; warp: Warp | null; began: number; to: Target; plan: Rocket | null; sys: ReturnType<typeof ask<'galaxy.system'>> | null } | null>(null)
   const fall = useRef<{ R: Infall; began: number; wall: number; tauEnd: number; phi0: number; tau0: number; t0: number } | null>(null)
   const sector = useRef<{ center: V3; radius: number; gal: string; res: ResultOf<'galaxy.sector'> } | null>(null)
   const lastAsk = useRef({ at: 0, pos: [NaN, NaN, NaN] as V3 })
@@ -273,7 +298,16 @@ export default function Galaxy({ onLeave }: { onLeave: () => void }) {
   const lastView = useRef<View | null>(null)
   const pick = useRef(-1)
   const left = useRef<{ id: string; at: V3 } | null>(null)
-  const conv = useRef({ n: 0, fwd: [0, 0, 0] as V3, up: [0, 0, 0] as V3, pos: [NaN, NaN, NaN] as V3, eta: -1, sys: false })
+  const conv = useRef({
+    n: 0,
+    fwd: [0, 0, 0] as V3,
+    up: [0, 0, 0] as V3,
+    pos: [NaN, NaN, NaN] as V3,
+    eta: -1,
+    sys: false,
+    cut: true,
+    cam: null as Reproj['cur'] | null,
+  })
   const live = useRef<HTMLDivElement>(null)
   const marker = useRef<HTMLDivElement>(null)
   const youMark = useRef<HTMLDivElement>(null)
@@ -323,22 +357,43 @@ export default function Galaxy({ onLeave }: { onLeave: () => void }) {
   useEffect(() => {
     const h = homeRef.current
     if (!canvas.current || !h) return
-    let r: GalaxyRenderer
+    let sc: MotionScene
     try {
-      r = new GalaxyRenderer(canvas.current, shapeOf(h))
+      sc = new MotionScene(canvas.current, shapeOf(h))
     } catch (e) {
       setErr((e as Error).message)
       return
     }
+    const r = sc.gr
+    scene.current = sc
     rt.current = r
+    warm.current = false
     const s = sector.current
     if (s) r.setPoints(s.center, s.res.x, s.res.y, s.res.z, s.res.temp, s.res.lum, s.res.kind, s.res.flags)
     return () => {
-      r.dispose()
+      sc.dispose()
+      if (scene.current === sc) scene.current = null
       if (rt.current === r) rt.current = null
     }
     // the renderer is made once; a new home galaxy only changes its shape
   }, [hasHome])
+  // the galactic axes from the engine: toward the centre from the Sun, and the north pole on the side
+  // away from the Large Magellanic Cloud, which lies 33° south of the plane
+  useEffect(() => {
+    let gone = false
+    void Promise.all([ask('galaxy.system', { galaxy: 'milky_way', id: 'sol' }), ask('universe.galaxy', { id: 'milky_way' }), ask('universe.galaxy', { id: 'lmc' })]).then(([so, mo, lo]) => {
+      if (gone || !so.ok || !mo.ok || !lo.ok) return
+      const sun: V3 = [so.result.x, so.result.y, so.result.z]
+      const toC = norm([-sun[0], -sun[1], 0])
+      const lmc = norm(sub(toLocal(mo.result, lo.result.pos), sun))
+      const gz: V3 = lmc[2] < 0 ? [0, 0, 1] : [0, 0, -1]
+      const gy = cross(gz, toC)
+      skyAxes.current = { sun, gx: toC, gy, gz }
+    })
+    return () => {
+      gone = true
+    }
+  }, [])
   if (import.meta.env.DEV) (globalThis as Record<string, unknown>).__galaxy = { rt, ship, lastView, sector, st, clock, homeRef, gals }
 
   useEffect(() => {
@@ -385,6 +440,7 @@ export default function Galaxy({ onLeave }: { onLeave: () => void }) {
       r.setPoints([0, 0, 0], [], [], [], [], [], [], [])
     }
     conv.current.n = 0
+    conv.current.cut = true
   }
 
   // ── the frame ──
@@ -500,6 +556,16 @@ export default function Galaxy({ onLeave }: { onLeave: () => void }) {
     if (!S.size.w || S.mode === 'motion' || !h) return
     clock.current += dt
     const s = ship.current
+    // the autopilot: once a sight has been looked at long enough, on to the next
+    const TT = tour.current
+    if (TT && S.mode !== 'trip' && S.mode !== 'jump' && S.mode !== 'fall' && S.mode !== 'map') {
+      TT.wait -= dt
+      if (TT.wait <= 0) void tourNext()
+      // and while it lingers, the view turns slowly round what it came to see
+      if (S.mode === 'system') orbit.current.yaw += dt * 0.07
+      else if (S.mode === 'hole') holeOrbit.current.phi += dt * 0.05
+      else if (S.mode === 'fly') s.fwd = norm(rotate(s.fwd, s.up, dt * 0.025))
+    }
     const dpr = Math.min(devicePixelRatio || 1, 2)
     const cw = Math.round(S.size.w * dpr)
     const ch = Math.round(S.size.h * dpr)
@@ -510,24 +576,36 @@ export default function Galaxy({ onLeave }: { onLeave: () => void }) {
     }
     if (!r) return
 
+    // fade in once the stars round you are in, rather than popping out of black
+    if (!warm.current && scene.current) warm.current = scene.current.warm()
+    const ready = (warm.current || clock.current > 2.5) && (!!sector.current || len(toLocal(h, s.world)) > h.radius_ly * 1.5)
+    fade.current = ready ? Math.min(1, fade.current + (still ? 1 : dt / 1.6)) : 0
     const before = toLocal(h, s.world)
     // steering and throttle
     const k = keys.current
-    const turn = dt * 1.1
     if (S.mode === 'fly') {
+      // the turn rates ease in and out, so a tap is a nudge and a hold a smooth swing
+      const st0 = steer.current
+      const ease = 1 - Math.exp(-dt * 6)
+      const on = (a: string, b?: string) => (k.has(a) || (b ? k.has(b) : false) ? 1 : 0)
+      st0.yaw += ((on('arrowleft', 'a') - on('arrowright', 'd')) * 0.9 - st0.yaw) * ease
+      st0.pitch += ((on('arrowup') - on('arrowdown')) * 0.75 - st0.pitch) * ease
+      st0.roll += ((on('e') - on('q')) * 1.1 - st0.roll) * ease
+      // a drag is turned through over a few frames rather than at once
+      const take = still ? 1 : 1 - Math.exp(-dt * 12)
+      const dy = st0.dragYaw * take
+      const dp = st0.dragPitch * take
+      st0.dragYaw -= dy
+      st0.dragPitch -= dp
+      const yaw = st0.yaw * dt + dy
+      const pitch = st0.pitch * dt + dp
       const right = norm(cross(s.fwd, s.up))
-      if (k.has('arrowleft') || k.has('a')) s.fwd = norm(rotate(s.fwd, s.up, turn))
-      if (k.has('arrowright') || k.has('d')) s.fwd = norm(rotate(s.fwd, s.up, -turn))
-      if (k.has('arrowup')) {
-        s.fwd = norm(rotate(s.fwd, right, turn))
-        s.up = norm(rotate(s.up, right, turn))
+      if (yaw) s.fwd = norm(rotate(s.fwd, s.up, yaw))
+      if (pitch) {
+        s.fwd = norm(rotate(s.fwd, right, pitch))
+        s.up = norm(rotate(s.up, right, pitch))
       }
-      if (k.has('arrowdown')) {
-        s.fwd = norm(rotate(s.fwd, right, -turn))
-        s.up = norm(rotate(s.up, right, -turn))
-      }
-      if (k.has('q')) s.up = norm(rotate(s.up, s.fwd, -turn))
-      if (k.has('e')) s.up = norm(rotate(s.up, s.fwd, turn))
+      if (st0.roll) s.up = norm(rotate(s.up, s.fwd, st0.roll * dt))
       if (k.has('w')) s.thrGoal = Math.min(1, s.thrGoal + dt * 0.45)
       if (k.has('s')) s.thrGoal = Math.max(0, s.thrGoal - dt * 0.6)
     }
@@ -538,39 +616,71 @@ export default function Galaxy({ onLeave }: { onLeave: () => void }) {
     let vis = 0
     if (S.mode === 'trip' && trip.current) {
       const T = trip.current
-      const u = still ? 1 : Math.min(1, (performance.now() - T.began) / (T.wall * 1000))
-      // turn to face the way first, then go
-      s.fwd = norm(lerp(s.fwd, T.dir, 1 - Math.exp(-dt * 5)))
+      // the engine's path: one smooth zoom and pan, played at its own pace
+      const Wp = T.warp
+      // until the engine's path is in, the ship only turns to the heading
+      const u = still ? 1 : Wp ? Math.min(1, (performance.now() - T.began) / (Wp.duration_s * 1000)) : 0
+      s.fwd = norm(lerp(s.fwd, T.dir, 1 - Math.exp(-dt * 6)))
       const kk = dot(s.up, s.fwd)
       s.up = norm(add(s.up, s.fwd, -kk))
-      const g = Math.max(0, (u - 0.12) / 0.88)
-      s.world = add(T.start, T.dir, T.D * smooth(g))
-      vis = Math.min(1, 8 * g * (1 - g) * 1.4)
+      let x = Wp || still ? T.D : 0
+      if (Wp && u < 1) {
+        const f = u * (Wp.x.length - 1)
+        const i = Math.min(Wp.x.length - 2, Math.floor(f))
+        x = Wp.x[i]! + (Wp.x[i + 1]! - Wp.x[i]!) * (f - i)
+        // how fast it looks: the speed against the scale it is flown at
+        const vw = Wp.v[i]! / Math.max(1e-30, Wp.w[i]!)
+        vis = Math.min(1, vw * 0.9)
+      }
+      s.world = add(T.start, T.dir, x)
+      s.vel = [0, 0, 0]
       vdirW = T.dir
       if (live.current) {
-        const togo = T.D * (1 - smooth(g))
+        const togo = T.D - x
         const Pl = T.plan
         live.current.innerHTML =
           `<div class="gy-big">${T.to.name}</div>` +
-          `<div>${u < 0.12 ? 'Turning to the heading' : togo > 0.01 ? 'Under warp' : 'Dropping out'}</div>` +
+          `<div>${u < 0.08 ? 'Turning to the heading' : u < 0.9 ? 'Under warp' : 'Dropping out'}</div>` +
           `<div class="gy-dim">${ly(Math.max(0, togo))} to go</div>` +
           (Pl ? `<div class="gy-dim">At a steady 1 g the same trip takes <b>${years(Pl.ship_time_yr)}</b> on your clock and <b>${years(Pl.earth_time_yr)}</b> outside.</div>` : '')
       }
       if (u >= 1) void arrive()
     } else if (S.mode === 'fly' || S.mode === 'map' || S.mode === 'jump') {
-      s.thr += (s.thrGoal - s.thr) * (1 - Math.exp(-dt * (s.thrGoal > s.thr ? 1.8 : 3)))
+      // the lever moves smoothly; the ship's speed and drift are the engine's
+      s.thr += (s.thrGoal - s.thr) * (1 - Math.exp(-dt * 6))
       if (Math.abs(s.thr - s.thrGoal) < 1e-3) s.thr = s.thrGoal
       const g = Math.round(s.thrGoal * 100)
       if (g !== gear) setGear(g)
-      if (s.thr > 0.002 && S.mode !== 'jump') {
-        // Warp: four decades of throttle, scaled to the galaxy you are in and to how far out of it you are.
-        const H0 = homeRef.current!
-        const out = len(sub(s.world, H0.pos))
-        const top = TOP * Math.max(H0.radius_ly, out * 0.9) * (1 + 5 * s.boost)
-        const v = top * 10 ** (-DECADES * (1 - s.thr))
-        s.world = add(s.world, s.fwd, v * dt)
+      const E = inline()
+      if (E && S.mode !== 'jump' && dt > 0) {
+        try {
+          const f = E.request('ship.step', {
+            x_ly: s.world[0],
+            y_ly: s.world[1],
+            z_ly: s.world[2],
+            vx: s.vel[0],
+            vy: s.vel[1],
+            vz: s.vel[2],
+            fx: s.fwd[0],
+            fy: s.fwd[1],
+            fz: s.fwd[2],
+            throttle: Math.min(1, Math.max(0, s.thr)),
+            boost: Math.min(1, Math.max(0, s.boost)),
+            dt: Math.min(dt, 0.25),
+          })
+          s.world = [f.x_ly, f.y_ly, f.z_ly]
+          s.vel = [f.vx, f.vy, f.vz]
+          s.fly = f
+        } catch {
+          s.vel = [0, 0, 0]
+        }
       }
-      vis = S.mode === 'fly' ? Math.min(1, s.thr ** 1.4 + 0.5 * s.boost) : 0
+      const f = s.fly
+      if (f && f.speed_ly_s > 0) {
+        vdirW = norm(s.vel)
+        // how fast it looks: decades below full speed for the space round you
+        if (S.mode === 'fly') vis = Math.min(1, Math.max(0, 1 + Math.log10(f.speed_ly_s / (TOP * f.scale_ly)) / DECADES) ** 1.4 + 0.5 * s.boost)
+      }
     }
     // the sky shows a little of the aberration and blue shift of speed, for the feel of it
     s.eta += (0.18 * vis - s.eta) * (1 - Math.exp(-dt * 3))
@@ -632,7 +742,7 @@ export default function Galaxy({ onLeave }: { onLeave: () => void }) {
       eta: S.mode === 'system' ? 0 : s.eta,
       near: sector.current?.radius ?? SECTOR_R,
       gain: 0.011,
-      exposure: 1,
+      exposure: fade.current * fade.current,
       adapt: 0.2,
       dt,
       points: true,
@@ -679,17 +789,28 @@ export default function Galaxy({ onLeave }: { onLeave: () => void }) {
       const moved = len(sub(view.pos, c.pos)) / Math.max(view.near, 1, volume ? 0 : len(view.pos) * 1e-3)
       const sys = !!view.system
       const deta = Math.abs(view.eta - c.eta)
-      if (!(turned < pxAng * 0.25) || !(moved < 0.05) || deta > 0.02 || sys !== c.sys) c.n = 0
+      const held = turned < pxAng * 0.25 && moved < 0.05 && deta <= 0.02
+      // a cut (a new home, a system, a jump across the frame) starts the picture afresh
+      const cut = sys !== c.sys || !(moved < 6) || c.cut
+      if (!held || cut) c.n = 0
       c.fwd = view.fwd
       c.up = view.up
       c.pos = view.pos
       c.eta = view.eta
       c.sys = sys
+      c.cut = false
       c.n++
-      const floor = sys ? 0.5 : Math.min(1, moved * 40 + deta * 50)
-      const settled = c.n >= 360 && floor === 0
-      const fast = floor >= 1 && !sys
-      view = { ...view, frame: c.n, accum: settled ? 0 : Math.max(1 / c.n, floor), steps: fast ? 30 : c.n > 2 ? 40 : 56 }
+      const ty = Math.tan(view.fov / 2)
+      const here = { r: view.right, u: view.up, f: view.fwd, tx: ty * (cw / ch), ty }
+      // in motion, each frame is blended into the last one turned to the new view: the sky is
+      // carried through a turn, and what streams past smears a little, as a long exposure would
+      const reproj = !cut && !sys && c.cam ? { cur: here, prev: c.cam } : undefined
+      c.cam = here
+      let accum: number
+      if (sys || cut) accum = sys && held ? Math.max(1 / c.n, 0.5) : 1
+      else if (held) accum = c.n >= 360 ? 0 : 1 / c.n
+      else accum = Math.min(0.6, 0.2 + moved * 3 + deta * 8)
+      view = { ...view, frame: c.n, accum, reproj, steps: held ? 56 : 44 }
     }
     lastView.current = view
 
@@ -715,10 +836,60 @@ export default function Galaxy({ onLeave }: { onLeave: () => void }) {
 
     // in motion the picture changes every frame anyway, so draw it smaller and let it sharpen once you stop
     const inMotion = conv.current.n < 4 && S.mode !== 'system'
-    r.governor.setMax(Math.min(1, 1.25 / dpr) * (inMotion ? 0.72 : 1))
+    r.governor.setMax(Math.min(1, 1.25 / dpr) * (inMotion ? 0.86 : 1))
     const t0 = performance.now()
+    const sc = scene.current
+    // near the Sun the sky is the photograph, as in the film; it gives way to the drawn volume as you leave
+    const ax = skyAxes.current
+    const photo = ax && H.id === 'milky_way' && S.mode !== 'map' ? 1 - sstep(400, 3500, len(sub(view.pos, ax.sun))) : 0
     try {
-      r.render(view, cw, ch, r.governor.scale)
+      if (sc) {
+        sc.render({
+          cw,
+          ch,
+          cssH: S.size.h,
+          cam: { eye: [0, 0, 0], right: view.right, up: view.up, fwd: view.fwd, fov: view.fov },
+          galaxy: {
+            pos: view.pos,
+            B: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+            // the volume gives the glow of the band, smooth even drawn small; its own sparkle of
+            // unresolved stars would be blocky at that size, so near the Sun the stars are the
+            // photograph's and the catalogue's, drawn sharp at full size
+            gain: view.gain / 0.03,
+            volume: view.volume !== false,
+            // the sparkle also gives way while the picture is drawn small, so it never turns to blocks
+            inside: (view.inside ?? 0) * (1 - photo) * Math.min(1, Math.max(0.25, (r.governor.scale - 0.3) / 0.4)),
+            others: view.others,
+            system: view.system,
+            near: view.near,
+            points: view.points,
+            // the photograph already holds the nearby stars; the catalogue's stay faint over it, for depth
+            pointGain: 300 * (1 - 0.8 * photo),
+            pick: view.pick,
+            eta: view.eta,
+            vdir: view.vdir,
+            // the glow is smooth, so fewer samples do, averaged over frames; the picture stays larger
+            steps: [40, 28],
+            post: { adapt: view.system ? 0.55 : 0.2 * (1 - photo), bloom: 0.5, threshold: 1.2 },
+          },
+          neb: 0,
+          nebTint: [0.4, 0.42, 0.85],
+          photo: ax && photo > 0 ? { a: photo, gain: 2.4, gx: ax.gx, gy: ax.gy, gz: ax.gz } : undefined,
+          exposure: view.exposure,
+          cursor: 1,
+          ghost: 0,
+          scaleA: 1,
+          scaleH: 1,
+          nowZ: 0,
+          ribbons: 0,
+          sprites: 0,
+          stars: 0,
+          disks: { scale: 1, flat: 0, alpha: 0, minPx: 2 },
+          time: clock.current,
+          dt,
+          still: conv.current.n > 1,
+        })
+      } else r.render(view, cw, ch, r.governor.scale)
     } catch (e) {
       setErr((e as Error).message)
       rt.current = null
@@ -873,40 +1044,108 @@ export default function Galaxy({ onLeave }: { onLeave: () => void }) {
   })
   const galaxyTarget = (g: GalaxyInfo): Target => ({ id: g.id, name: g.name, kind: 'galaxy', world: g.pos, gal: g.id, galaxy: g })
 
-  const find = async (kind: (typeof FINDS)[number]['kind']) => {
+  const find = async (kind: (typeof FINDS)[number]['kind'], go = false) => {
     const h = homeRef.current
     if (!h) return
-    const p = toLocal(h, ship.current.world)
+    let p = toLocal(h, ship.current.world)
+    // from outside the galaxy, look from the part of it nearest you
+    const r = len(p)
+    const outside = r > h.radius_ly * 0.95
+    if (outside) p = [(p[0] * h.radius_ly * 0.5) / r, (p[1] * h.radius_ly * 0.5) / r, Math.max(-300, Math.min(300, (p[2] * h.radius_ly * 0.5) / r))]
     setBusy(kind)
     const o = await ask('galaxy.find', { galaxy: h.id, x_ly: p[0], y_ly: p[1], z_ly: p[2], kind, max_radius_ly: 2000, exclude: target?.id })
     setBusy(null)
     if (!o.ok) return setNote({ text: o.error.message })
     const f = o.result
-    if (!f.found) return setNote({ text: `Nothing of that kind within ${ly(2000)} of here.` })
-    choose(starTarget({ id: f.id, name: f.name, star_kind: f.star_kind, x: f.x, y: f.y, z: f.z }, h))
-    if (mode === 'system' || mode === 'hole') leaveSystem()
+    if (!f.found) return setNote({ text: outside ? `Nothing of that kind on the near side of ${h.name}.` : `Nothing of that kind within ${ly(2000)} of here.` })
+    const t = starTarget({ id: f.id, name: f.name, star_kind: f.star_kind, x: f.x, y: f.y, z: f.z }, h)
+    choose(t)
+    if (go) engage(t)
+    else if (st.current.mode === 'system' || st.current.mode === 'hole') leaveSystem()
   }
-  const toStar = async (id: string) => {
+  const toStar = async (id: string, go = false) => {
     const h = homeRef.current
     if (!h) return
     const o = await ask('galaxy.system', { galaxy: h.id, id })
     if (!o.ok) return setNote({ text: o.error.message })
-    choose(starTarget(o.result, h))
-    if (mode === 'system' || mode === 'hole') leaveSystem()
+    const t = starTarget(o.result, h)
+    choose(t)
+    if (go) engage(t)
+    else if (st.current.mode === 'system' || st.current.mode === 'hole') leaveSystem()
   }
-  const toGalaxy = () => {
+  /** A catalogued galaxy by its id, flown to at once. */
+  const toNamed = async (id: string) => {
+    const g = id === homeRef.current?.id ? homeRef.current : await ask('universe.galaxy', { id }).then((o) => (o.ok ? o.result : null))
+    if (!g) return setNote({ text: 'The engine does not know that galaxy.' })
+    const t = galaxyTarget(g)
+    choose(t)
+    engage(t)
+  }
+  const toGalaxy = (go = false) => {
     const h = homeRef.current
     if (!h) return
     const w = ship.current.world
-    const g = gals.current.filter((x) => x.id !== h.id && x.id !== target?.id).sort((a, b) => len(sub(a.pos, w)) - len(sub(b.pos, w)))[0]
-    if (g) choose(galaxyTarget(g))
-    else setNote({ text: 'No other galaxy in reach yet.' })
+    // well outside the galaxy you belong to, the way back comes first
+    const back = len(sub(h.pos, w)) > 2 * h.radius_ly && target?.id !== h.id
+    const g = back ? h : gals.current.filter((x) => x.id !== h.id && x.id !== target?.id).sort((a, b) => len(sub(a.pos, w)) - len(sub(b.pos, w)))[0]
+    if (!g) return setNote({ text: 'No other galaxy in reach yet.' })
+    const t = galaxyTarget(g)
+    choose(t)
+    if (go) engage(t)
   }
 
-  const engage = () => {
-    if (!target || mode === 'trip') return
+  /** Where the places list and the tour can take you, in the galaxy you are in and beyond it. */
+  const places = (): { key: string; label: string; go: () => unknown }[] => {
+    const h = homeRef.current
+    const core = model.data?.core_id
+    const out: { key: string; label: string; go: () => unknown }[] = []
+    if (h?.id === 'milky_way') out.push({ key: 'sol', label: 'The Sun', go: () => toStar('sol', true) })
+    if (core) out.push({ key: core, label: 'The core', go: () => toStar(core, true) })
+    for (const f of FINDS) out.push({ key: f.kind, label: f.label === 'Black hole' ? 'A black hole' : f.label === 'Pulsar' ? 'A pulsar' : f.label === 'White dwarf' ? 'A white dwarf' : 'A temperate world', go: () => find(f.kind, true) })
+    for (const [id, label] of GALAXIES) if (id !== h?.id) out.push({ key: id, label, go: () => toNamed(id) })
+    out.push({ key: 'next', label: 'The nearest galaxy', go: () => toGalaxy(true) })
+    return out
+  }
+  const stopTour = () => {
+    if (!tour.current) return
+    tour.current = null
+    setTouring(false)
+  }
+  const toggleTour = () => {
+    if (tour.current) return stopTour()
+    // the round is fixed when it starts, from the galaxy you start in
+    const mw = homeRef.current?.id === 'milky_way'
+    const list = mw ? ['sol', 'temperate', 'pulsar', 'core', 'lmc', 'm31', 'm33', 'milky_way'] : ['temperate', 'black_hole', 'core', 'milky_way', 'sol']
+    tour.current = { i: 0, wait: 0.4, list }
+    setTouring(true)
+  }
+  /** The next sight on the round: the Sun, a world, the core, a black hole, then out to the neighbours and home. */
+  const tourNext = async () => {
+    const T = tour.current
+    if (!T) return
+    const h = homeRef.current
+    let key = T.list[T.i % T.list.length]!
+    // the Sun is only reachable from the Milky Way
+    if (key === 'sol' && h?.id !== 'milky_way') key = 'milky_way'
+
+    T.i++
+    T.wait = 1e9
+    const core = model.data?.core_id
+    if (key === 'sol') await toStar('sol', true)
+    else if (key === 'core' && core) await toStar(core, true)
+    else if (key === 'temperate' || key === 'pulsar' || key === 'black_hole') await find(key, true)
+    else await toNamed(key)
+    // linger once there: the countdown runs only while not under warp
+    if (tour.current === T) T.wait = 11
+  }
+
+  const engage = (pick?: Target) => {
+    const tg = pick ?? target
+    const m = st.current.mode
+    if (!tg || m === 'trip' || m === 'jump' || m === 'fall') return
+    if (m === 'system' || m === 'hole') leaveSystem()
     const s = ship.current
-    let to = target
+    let to = tg
     let D: number
     if (to.kind === 'galaxy' && to.galaxy) {
       // stop short of a galaxy, where all of it is in view
@@ -918,7 +1157,23 @@ export default function Galaxy({ onLeave }: { onLeave: () => void }) {
     if (len(rel) < 0.05 || D < 0.05) return void arrive(to)
     // go at once; what the engine has to say about the trip fills in as it comes
     const sys = to.kind === 'galaxy' ? null : ask('galaxy.system', { galaxy: to.gal, id: to.id })
-    const T = { start: s.world, dir: norm(rel), D, wall: still ? 0.6 : 3.2 + 0.45 * Math.log10(1 + D), began: performance.now(), to, plan: null as Rocket | null, sys }
+    // the engine plots the way: from the scale of the space round you to the scale of where you stop
+    const from = s.fly?.scale_ly ?? homeRef.current?.radius_ly ?? 5e4
+    const toScale = to.kind === 'galaxy' && to.galaxy ? to.galaxy.radius_ly : 0.05
+    const args = { distance_ly: D, from_scale_ly: from, to_scale_ly: toScale, n: 400 }
+    const T = { start: s.world, dir: norm(rel), D, warp: null as Warp | null, began: performance.now(), to, plan: null as Rocket | null, sys }
+    try {
+      T.warp = inline()?.request('ship.trip', args) ?? null
+    } catch {
+      /* the worker below tries too */
+    }
+    if (!T.warp)
+      void ask('ship.trip', args).then((o) => {
+        if (o.ok && trip.current === T) {
+          T.warp = o.result
+          T.began = performance.now()
+        } else if (!o.ok && trip.current === T) void arrive()
+      })
     trip.current = T
     void ask('sr.rocket', { distance_ly: Number(D.toPrecision(4)), accel_g: 1, max_beta: cap, round_trip: false, n: 240 }).then((R) => {
       if (R.ok && trip.current === T) T.plan = R.result
@@ -1075,12 +1330,11 @@ export default function Galaxy({ onLeave }: { onLeave: () => void }) {
       c.theta = Math.max(3, Math.min(177, c.theta + dy * 0.25))
     } else if (mode === 'map') {
       mapYaw.current -= dx * 0.005
-    } else if (mode === 'fly' || mode === 'trip') {
-      const right = norm(cross(s.fwd, s.up))
-      s.fwd = norm(rotate(s.fwd, s.up, dx * 0.0035))
-      s.fwd = norm(rotate(s.fwd, right, dy * 0.0035))
-      s.up = norm(rotate(s.up, right, dy * 0.0035))
+    } else if (mode === 'fly') {
+      steer.current.dragYaw += dx * 0.0032
+      steer.current.dragPitch += dy * 0.0032
     }
+    if (d.moved > 6) stopTour()
   }
   const onUp = (e: React.PointerEvent<HTMLDivElement>) => {
     const d = drag.current
@@ -1161,6 +1415,7 @@ export default function Galaxy({ onLeave }: { onLeave: () => void }) {
       }
       if (k === 'm' && (mode === 'fly' || mode === 'map')) setMode(mode === 'map' ? 'fly' : 'map')
       else if (k === 'enter' && target && (mode === 'fly' || mode === 'map')) engage()
+      else if (k === 't' && (mode === 'fly' || mode === 'system' || mode === 'hole')) toggleTour()
       else if (k === 'x' && mode === 'trip') {
         // drop out of warp where you are
         trip.current = null
@@ -1170,6 +1425,7 @@ export default function Galaxy({ onLeave }: { onLeave: () => void }) {
       else if (['w', 's', 'a', 'd', 'q', 'e', 'shift', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown'].includes(k)) {
         if (k.startsWith('arrow')) e.preventDefault()
         keys.current.add(k)
+        if (k !== 'shift') stopTour()
       }
     }
     const up = (e: KeyboardEvent) => keys.current.delete(e.key.toLowerCase())
@@ -1193,6 +1449,11 @@ export default function Galaxy({ onLeave }: { onLeave: () => void }) {
     } else if (mode === 'map') {
       const H = homeRef.current
       mapD.current.goal = Math.max((H?.radius_ly ?? 5e4) * 1.2, Math.min(5e7, mapD.current.goal * f))
+    } else if (mode === 'fly') {
+      // in flight the wheel is the throttle
+      const s = ship.current
+      s.thrGoal = Math.min(1, Math.max(0, s.thrGoal - e.deltaY * 0.0009))
+      if (s.thrGoal < 0.02) s.thrGoal = 0
     }
   }
 
@@ -1204,6 +1465,12 @@ export default function Galaxy({ onLeave }: { onLeave: () => void }) {
   const V = visit
   const flying = mode === 'fly' || mode === 'map'
   const moving = flying && gear > 0
+  const [speedC, setSpeedC] = useState(0)
+  useEffect(() => {
+    if (!moving) return
+    const t = setInterval(() => setSpeedC(ship.current.fly?.speed_c ?? 0), 500)
+    return () => clearInterval(t)
+  }, [moving])
   const outside = !!W && W.region === 'intergalactic space'
   const shown = useMemo(() => galaxies.slice(0, 160), [galaxies])
 
@@ -1214,7 +1481,7 @@ export default function Galaxy({ onLeave }: { onLeave: () => void }) {
         ref={ref}
         tabIndex={0}
         role="img"
-        aria-label="Space to fly through, galaxy to galaxy. Drag to steer; W and S change the throttle."
+        aria-label="Space to fly through, galaxy to galaxy. Drag to steer; scroll or W and S change the throttle."
         onPointerDown={onDown}
         onPointerMove={onMove}
         onPointerUp={onUp}
@@ -1333,7 +1600,9 @@ export default function Galaxy({ onLeave }: { onLeave: () => void }) {
               </div>
             )}
             {moving ? (
-              <div className="gy-dim">Under warp. It is the explorer's shortcut: nothing real outruns light, so no clock is kept on the way.</div>
+              <div className="gy-dim">
+                Under warp{speedC ? `, ${sci(speedC, 3)} times the speed of light` : ''}. It is the explorer's shortcut: nothing real outruns light, so no clock is kept on the way.
+              </div>
             ) : (
               <div className="gy-dim">Standing still.</div>
             )}
@@ -1353,7 +1622,7 @@ export default function Galaxy({ onLeave }: { onLeave: () => void }) {
                 ? 'Scroll to zoom out to the galaxies round you; pick one, or a place in this galaxy to find a star there. M or Esc goes back.'
                 : mode === 'trip'
                   ? 'Warp is the explorer’s; the 1 g figures are the engine’s, for the same trip flown for real.'
-                  : 'Drag or use A, D and the arrows to steer, W and S for the throttle, Shift to boost, M for the map, Enter to warp to the target.'}{' '}
+                  : 'Drag to steer, scroll for the throttle (or W and S), Shift to boost. Pick a place on the right to go there, or take the tour (T). M for the map.'}{' '}
           {W && (mode === 'fly' || mode === 'map') ? `Galaxy: ${W.model}, ${W.kind}.` : ''}
         </div>
       </aside>
@@ -1384,7 +1653,7 @@ export default function Galaxy({ onLeave }: { onLeave: () => void }) {
                 </button>
               ))}
             </div>
-            <button type="button" className="gy-b gy-go" onClick={engage}>
+            <button type="button" className="gy-b gy-go" onClick={() => engage()}>
               {I?.distance_ly !== undefined && I.distance_ly < 0.05 ? 'Visit' : 'Travel there'}
             </button>
           </div>
@@ -1398,29 +1667,46 @@ export default function Galaxy({ onLeave }: { onLeave: () => void }) {
         </p>
       )}
 
+      {(mode === 'fly' || mode === 'system' || mode === 'hole' || mode === 'trip') && home && (
+        <nav className="gy-places" aria-label="Places to go">
+          <button type="button" className="gy-tour" aria-pressed={touring} onClick={toggleTour} title="T">
+            {touring ? 'Stop the tour' : 'Take the tour'}
+          </button>
+          {places().map((p) => {
+            const here = target?.id === p.key || ((mode === 'system' || mode === 'hole') && visit?.id === p.key)
+            return (
+              <button
+                type="button"
+                key={p.key}
+                className="gy-rung"
+                aria-current={here ? 'location' : undefined}
+                aria-busy={busy === p.key}
+                disabled={mode === 'trip'}
+                onClick={() => {
+                  stopTour()
+                  void p.go()
+                }}
+              >
+                <span>{p.key === 'next' && outside && target?.id !== home.id ? `Back to ${home.name}` : p.label}</span>
+                <i aria-hidden />
+              </button>
+            )
+          })}
+        </nav>
+      )}
+
       <div className="gy-dock">
         {flying && (
           <>
-            <div className="gy-seg" role="group" aria-label="Find the nearest">
-              {FINDS.map((f) => (
-                <button type="button" className="gy-b" key={f.kind} onClick={() => void find(f.kind)} aria-busy={busy === f.kind}>
-                  {f.label}
-                </button>
-              ))}
-              {model.data && (
-                <button type="button" className="gy-b" onClick={() => void toStar(model.data!.core_id)}>
-                  The core
-                </button>
+            <span className="gy-speed" aria-live="off">
+              {moving && speedC > 0 ? (
+                <>
+                  <b>{sci(speedC, 2)}</b> c
+                </>
+              ) : (
+                'At rest'
               )}
-              {home?.id === 'milky_way' && (
-                <button type="button" className="gy-b" onClick={() => void toStar('sol')}>
-                  The Sun
-                </button>
-              )}
-              <button type="button" className="gy-b" onClick={toGalaxy}>
-                Next galaxy
-              </button>
-            </div>
+            </span>
             <div className="gy-seg" role="group" aria-label="Throttle">
               {GEARS.map((g, i) => (
                 <button
