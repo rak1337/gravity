@@ -33,5 +33,5 @@ CONTRIBUTING.md covers the rules. This file only records what is done and what i
 
 - Lab state persists in localStorage; shareable URLs for a lab's setup are not done.
 - Kerr geodesics (non-equatorial orbits) are not integrated.
-- No deployment is set up. Production will be gravity.rakshak.dev, served over HTTPS only.
+- Production is gravity.rakshak.dev on a Cloudflare Worker (`apps/lab/wrangler.toml`), built by Cloudflare Workers Builds with `scripts/cloudflare-build.sh`, which installs the pinned Rust toolchain. HTTPS only (Always Use HTTPS on the zone, HSTS in `apps/lab/public/_headers`). Each build writes `/version.json`, and `update-notice.js` offers a reload when a new version is live.
 - Sound and fullscreen in the film are untested under automation (they need a real user gesture).
