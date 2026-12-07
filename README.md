@@ -6,7 +6,9 @@
 
 **How fast does time go? A relativity laboratory where every number comes from one physics engine.**
 
-<img src="docs/images/landing.png" alt="The Gravity landing page: a dark map of ten lab glyphs around a glowing Spacetime node" width="900">
+<img src="docs/images/landing.jpg" alt="The Gravity landing page: How fast does time go? A map of labs (Speed, Earth &amp; GPS, Gravity wells, Black holes, Event horizon, Cosmos, the film) over a contoured spacetime" width="900">
+
+**Live at [gravity.rakshak.dev](https://gravity.rakshak.dev)** · [Changelog](CHANGELOG.md) · latest release [v0.3.0](https://github.com/rak1337/gravity/releases/tag/v0.3.0)
 
 </div>
 
@@ -232,8 +234,9 @@ control in the film, or "Music off" in the labs.
 
 ## Deployment
 
-`npm run build` writes a static site to `apps/lab/dist` that any static host can serve. The
-production site will be at https://gravity.rakshak.dev and must be served over HTTPS only. Local
+`npm run build` writes a static site to `apps/lab/dist` that any static host can serve. Production is
+https://gravity.rakshak.dev, a Cloudflare Worker (`apps/lab/wrangler.toml`) built on every push to
+`main` by Cloudflare Workers Builds with `scripts/cloudflare-build.sh`, served over HTTPS only. Local
 development and preview stay on plain HTTP at 127.0.0.1.
 
 ## License
