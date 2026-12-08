@@ -265,6 +265,7 @@ export function App() {
         </a>
         <div className="gx-modes" ref={setModes} />
         <div className="gx-end">
+          <a className="gx-key-btn gx-home" href="https://rakshak.dev" title="Rakshak D S: more projects">rakshak.dev</a>
           <button type="button" className="gx-key-btn gx-sound" aria-pressed={sound} onClick={() => setSound((v) => !v)} title={sound ? 'Stop the music' : 'Play quiet music'}>
             {sound ? 'Music on' : 'Music off'}
           </button>
