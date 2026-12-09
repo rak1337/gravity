@@ -8,7 +8,7 @@
 
 <img src="docs/images/landing.jpg" alt="The Gravity landing page: How fast does time go? A map of labs (Speed, Earth &amp; GPS, Gravity wells, Black holes, Event horizon, Cosmos, the film) over a contoured spacetime" width="900">
 
-**Live at [gravity.rakshak.dev](https://gravity.rakshak.dev)** · [Changelog](CHANGELOG.md) · latest release [v0.3.0](https://github.com/rak1337/gravity/releases/tag/v0.3.0)
+**Live at [gravity.rakshak.dev](https://gravity.rakshak.dev)** · [Changelog](CHANGELOG.md) · latest release [v0.3.1](https://github.com/rak1337/gravity/releases/tag/v0.3.1)
 
 </div>
 

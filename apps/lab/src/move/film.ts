@@ -162,7 +162,7 @@ const GOLD = lin(PRINT.gold)
 /** Each moon's look: the Moon's maria, Io's sulphur, Titan's haze, and ice for the rest. Decoration. */
 const MOON_KIND: Record<string, number> = { moon: 8, phobos: 8, deimos: 8, io: 12, ganymede: 8, callisto: 8, titan: 13 }
 const MOON_SEED: Record<string, number> = { phobos: 0.05, deimos: 0.1, ganymede: 0.55, callisto: 0.2, triton: 0.35, iapetus: 0.6 }
-/** Each world's baked face (worlds.ts) and tint, and the true rotation periods, days (negative: retrograde). Decoration. */
+/** Each world's baked face (worlds.ts) and tint. Decoration. */
 const FACE: Record<string, number> = {
   mercury: TEX.mercury, venus: TEX.venus, earth: TEX.earth, moon: TEX.moon, mars: TEX.mars, jupiter: TEX.jupiter, saturn: TEX.saturn,
   uranus: TEX.uranus, neptune: TEX.neptune, io: TEX.io, europa: TEX.europa, ganymede: TEX.ganymede, callisto: TEX.callisto,
@@ -173,10 +173,13 @@ const TINT: Record<string, V3> = {
   miranda: [0.75, 0.75, 0.75], ariel: [0.8, 0.8, 0.8], umbriel: [0.45, 0.45, 0.45], titania: [0.63, 0.62, 0.6], oberon: [0.52, 0.5, 0.48],
   triton: [0.95, 0.82, 0.78], pluto: [1.0, 0.84, 0.68],
 }
-const DAY: Record<string, number> = { mercury: 58.6, venus: -243, earth: 0.99727, mars: 1.026, jupiter: 0.4135, saturn: 0.444, uranus: -0.718, neptune: 0.671, pluto: -6.387 }
+// Sidereal rotation periods, days, each about the planet's own spin pole (the way it turns
+// anticlockwise), so all positive: Venus, Uranus and Pluto's retrograde turn is in their poles,
+// which point below the ecliptic. NASA planetary fact sheets.
+const DAY: Record<string, number> = { mercury: 58.646, venus: 243.018, earth: 0.99727, mars: 1.02596, jupiter: 0.41354, saturn: 0.44401, uranus: 0.71833, neptune: 0.67125, pluto: 6.38723 }
 const PLANET: Record<string, { px: number; kind: number; seed: number; rings?: boolean; tilt?: number }> = {
   mercury: { px: 8, kind: 15, seed: 0.12 },
-  venus: { px: 12, kind: 7, seed: 0.62 },
+  venus: { px: 12, kind: 7, seed: 0.62, tilt: 3.096 },
   earth: { px: 13, kind: 2, seed: 0.37 },
   mars: { px: 10, kind: 6, seed: 0.83 },
   jupiter: { px: 36, kind: 14, seed: 0.21 },
@@ -433,9 +436,10 @@ export function film(I: FilmInput): FilmOut {
         const R = Math.max(tr.id === 'earth' ? R_EARTH / un : 0, want)
         drawnPx[tr.id] = (R * un) / (tanPx * Math.max(dist, 1))
         hosts[tr.id] = { c: sp, r: (R * un) / V, cap: (fromSun * 0.3) / V }
-        // the spin axis is the pole of its first prograde moon's orbit, from the engine, so rings and moons share the equator
-        const m0 = P.s.moons?.find((m) => m.parent === tr.id && m.period_d > 0)
-        const axis = m0 ? app(g.G, cross(m0.e1, m0.e2)) : pl.tilt ? app(g.G, [Math.sin(pl.tilt), 0, Math.cos(pl.tilt)]) : app(g.G, [0, 0, 1])
+        // the spin pole from the engine where the planet has moons, so rings and moons share its
+        // equator and its regular moons go round the way it turns; else its obliquity from the ecliptic
+        const m0 = P.s.moons?.find((m) => m.parent === tr.id)
+        const axis = m0 ? app(g.G, m0.pole) : pl.tilt ? app(g.G, [Math.sin(pl.tilt), 0, Math.cos(pl.tilt)]) : app(g.G, [0, 0, 1])
         bodies.push({ c: toU(sp), r: R, kind: pl.kind, seed: pl.seed, rings: !!pl.rings, axis: tr.id === 'earth' ? axisE : axis, spin: spinOf(tr.id), temp: 0, tex: FACE[tr.id], tint: TINT[tr.id] })
         spheres.push({ c: sp, r: (R * un) / V })
       }

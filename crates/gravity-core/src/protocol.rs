@@ -2259,6 +2259,10 @@ fn stage_json(s: &zoom::Stage) -> Json {
                     "e2",
                     Json::Arr(m.e2.iter().map(|&x| Json::from(x)).collect()),
                 )
+                .set(
+                    "pole",
+                    Json::Arr(m.pole.iter().map(|&x| Json::from(x)).collect()),
+                )
                 .build()
         })
         .collect();

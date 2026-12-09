@@ -70,6 +70,8 @@ pub struct Moon {
     pub phase: f64,
     pub e1: [f64; 3],
     pub e2: [f64; 3],
+    /// The planet's spin pole, a unit vector in the stage's axes: it turns anticlockwise about it.
+    pub pole: [f64; 3],
 }
 
 /// km/s in parsecs per thousand years.
@@ -412,14 +414,17 @@ pub fn planets(now_yr: f64, years: f64, n: usize) -> Res<Stage> {
     })
 }
 
-/// Planet: id, mean radius (km), north pole as ICRS right ascension and declination (deg; IAU
-/// WGCCRE 2015). The Earth's Moon keeps close to the ecliptic, so its plane is the ecliptic's.
+/// Planet: id, mean radius (km), spin pole as ICRS right ascension and declination (deg; IAU
+/// WGCCRE 2015). This is the pole the planet turns anticlockwise about, the way its regular moons
+/// go round. For Uranus that is the opposite of the IAU north pole (RA 257.311, Dec -15.175),
+/// about which it turns retrograde. The Earth's Moon keeps close to the ecliptic, so its plane is
+/// the ecliptic's.
 const HOSTS: [(&str, f64, f64, f64); 6] = [
     ("earth", 6_371.0, f64::NAN, f64::NAN),
     ("mars", 3_389.5, 317.681, 52.887),
     ("jupiter", 69_911.0, 268.057, 64.495),
     ("saturn", 58_232.0, 40.589, 83.537),
-    ("uranus", 25_362.0, 257.311, -15.175),
+    ("uranus", 25_362.0, 77.311, 15.175),
     ("neptune", 24_622.0, 299.36, 43.46),
 ];
 
@@ -561,6 +566,7 @@ pub fn moons() -> Vec<Moon> {
                 phase: (i as f64 * 2.399_963) % TAU,
                 e1,
                 e2,
+                pole,
             }
         })
         .collect()
@@ -1174,6 +1180,24 @@ mod tests {
             [dec.cos() * ra.cos(), dec.cos() * ra.sin(), dec.sin()],
         );
         assert!(dot(ntr, pole) < -0.8);
+        assert!(dot(tr.pole, pole) > 0.999);
+        // every regular moon goes round the way its planet spins; Uranus's turn retrograde about
+        // the IAU north pole (RA 257.311, Dec -15.175), and so do its moons
+        for m in s
+            .moons
+            .iter()
+            .filter(|m| m.id != "triton" && m.parent != "earth")
+        {
+            assert!(dot(cross(m.e1, m.e2), m.pole) > 0.9, "{}", m.id);
+        }
+        let (ra, dec) = (257.311_f64.to_radians(), (-15.175_f64).to_radians());
+        let iau_north = mat(
+            EQ_TO_GAL,
+            [dec.cos() * ra.cos(), dec.cos() * ra.sin(), dec.sin()],
+        );
+        for m in s.moons.iter().filter(|m| m.parent == "uranus") {
+            assert!(dot(cross(m.e1, m.e2), iau_north) < -0.9, "{}", m.id);
+        }
     }
 
     #[test]
