@@ -81,12 +81,10 @@ function lookOf(P: Prepared, shot: { aim?: string }, t: number): V3 {
   const p = atStage(P, k >= 0 ? k : P.centre, t)
   const c = atStage(P, k >= 0 ? P.centre : si, t)
   const sun = [c[0] - p[0], c[1] - p[1], c[2] - p[2]]
-  // the planet's pole from its first prograde moon's orbit, else the basis pole
-  const m0 = shot.aim ? P.s.moons?.find((m) => m.parent === shot.aim && m.period_d > 0) : undefined
+  // the planet's spin pole from the engine, else the basis pole
+  const m0 = shot.aim ? P.s.moons?.find((m) => m.parent === shot.aim) : undefined
   const B2 = P.basis[2]
-  const pole = m0
-    ? [m0.e1[1]! * m0.e2[2]! - m0.e1[2]! * m0.e2[1]!, m0.e1[2]! * m0.e2[0]! - m0.e1[0]! * m0.e2[2]!, m0.e1[0]! * m0.e2[1]! - m0.e1[1]! * m0.e2[0]!]
-    : [B2[0]!, B2[1]!, B2[2]!]
+  const pole = m0 ? [m0.pole[0], m0.pole[1], m0.pole[2]] : [B2[0]!, B2[1]!, B2[2]!]
   // keep the pole on the side the camera's up already points to
   if (pole[0]! * B2[0]! + pole[1]! * B2[1]! + pole[2]! * B2[2]! < 0) for (let i = 0; i < 3; i++) pole[i] = -pole[i]!
   const sd = sun[0]! * pole[0]! + sun[1]! * pole[1]! + sun[2]! * pole[2]!

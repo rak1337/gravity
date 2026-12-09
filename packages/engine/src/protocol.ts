@@ -934,6 +934,8 @@ export interface ZoomMoon {
   phase: number
   e1: [number, number, number]
   e2: [number, number, number]
+  /** The planet's spin pole, a unit vector: it turns anticlockwise about it, as its regular moons go. */
+  pole: [number, number, number]
 }
 
 /** A measurement of a·(γ − 1) + b·(β − 1) = value ± sigma. */

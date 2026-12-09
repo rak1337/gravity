@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.1 (2026-12-09)
+
+A fix to how the worlds turn in How we move.
+
+- **Uranus and its moons now turn the same way.** The engine placed Uranus's moons about its IAU north pole, about which Uranus spins retrograde, so they went round backwards. It now uses each planet's spin pole, and every regular moon goes round the way its planet turns.
+- **Neptune no longer spins the wrong way.** Its axis was taken from Triton's orbit, which runs against Neptune's spin. Each planet's axis now comes from the engine (`pole` on each moon in `zoom.planets`).
+- **Venus and Pluto turn retrograde** about poles that point below the ecliptic, and rotation periods are the sidereal values to five figures.
+
+The speeds were already right: Jupiter turns in 9.9 hours while Io takes 1.8 days to go round, and only Phobos outruns its planet's day.
+
 ## 0.3.0 (2026-12-07)
 
 Gravity is live at [gravity.rakshak.dev](https://gravity.rakshak.dev), with a new look, a game and two new journeys.
