@@ -14,6 +14,7 @@ import { PRINT, inkSpark, inkOrb, inkHalo, DUSK, type Rgb } from '../lib/ink2d.t
 import { duration, fix, sci } from '../lib/format.ts'
 import { byId } from '../shell/worlds.ts'
 import './plates.css'
+import { dprCap } from '../lib/quality.ts'
 
 type Model = ResultOf<'galaxy.model'>
 type Landmarks = ResultOf<'galaxy.landmarks'>
@@ -317,7 +318,7 @@ export default function MilkyWay({ onLeave }: { onLeave: () => void }) {
         if (u >= 1) tween.current = null
       }
       const v = view.current
-      const dpr = Math.min(devicePixelRatio || 1, 2)
+      const dpr = dprCap(2)
       stage.frame(
         Math.round(size.w * dpr),
         Math.round(size.h * dpr),

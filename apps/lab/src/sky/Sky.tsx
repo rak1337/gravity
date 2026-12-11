@@ -10,6 +10,7 @@ import { Score } from '../film/score.ts'
 import { SkyMusic } from './music.ts'
 import { Organ } from './organ.ts'
 import './sky.css'
+import { dprCap } from '../lib/quality.ts'
 
 type Sights = ResultOf<'sky.sights'>
 type Sight = Sights['sights'][number] & { dir: V3; up: V3 }
@@ -286,7 +287,7 @@ export default function Sky({ onLeave }: { onLeave: () => void }) {
     const size = () => {
       s.w = innerWidth
       s.h = innerHeight
-      s.dpr = Math.min(devicePixelRatio || 1, 2.5)
+      s.dpr = dprCap(2.5)
       c.width = Math.round(s.w * s.dpr)
       c.height = Math.round(s.h * s.dpr)
     }
