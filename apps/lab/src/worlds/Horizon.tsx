@@ -15,6 +15,7 @@ import { Tex } from '../lib/ui.tsx'
 import { Chart } from '../shell/Chart.tsx'
 import { INKS } from '../shell/inks.ts'
 import { Chip, Evidence, Guide, Line, Modes, Now, Play, Problem, Segmented, Slider, Stage, Tools } from '../shell/kit.tsx'
+import { dprCap } from '../lib/quality.ts'
 
 type Scene = 'fall' | 'river' | 'cones' | 'outside'
 const SCENES = [
@@ -199,7 +200,7 @@ function Fall({ massId, setMassId }: { massId: MassId; setMassId: (m: MassId) =>
       dt,
       step: STEP[s.quality],
     }
-    const dpr = Math.min(devicePixelRatio || 1, 2)
+    const dpr = dprCap(2)
     const t0 = performance.now()
     try {
       r.render(view, clock.current, Math.round(s.size.w * dpr), Math.round(s.size.h * dpr), r.governor.scale)

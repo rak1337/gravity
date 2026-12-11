@@ -14,6 +14,7 @@ import { GalaxyRenderer, type Body, type Other, type Shape, type View } from './
 import Motion from './Motion.tsx'
 import { MotionScene } from './motionGL.ts'
 import './galaxy.css'
+import { dprCap } from '../lib/quality.ts'
 
 type Mode = 'fly' | 'map' | 'trip' | 'system' | 'hole' | 'fall' | 'jump' | 'motion'
 type Rocket = ResultOf<'sr.rocket'>
@@ -566,7 +567,7 @@ export default function Galaxy({ onLeave }: { onLeave: () => void }) {
       else if (S.mode === 'hole') holeOrbit.current.phi += dt * 0.05
       else if (S.mode === 'fly') s.fwd = norm(rotate(s.fwd, s.up, dt * 0.025))
     }
-    const dpr = Math.min(devicePixelRatio || 1, 2)
+    const dpr = dprCap(2)
     const cw = Math.round(S.size.w * dpr)
     const ch = Math.round(S.size.h * dpr)
 

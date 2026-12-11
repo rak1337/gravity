@@ -4,6 +4,7 @@
 // camera, a ray-traced black hole with its disk, and a field of distant reddened galaxies.
 // Decoration only: no number on screen comes from this file. The engine supplies those.
 import { GLSL_COMMON, Governor, type Program, Stage } from '../lib/gl.ts'
+import { dprCap } from '../lib/quality.ts'
 
 export interface Scene {
   /** How fast the dust rushes past, in arbitrary units. */
@@ -334,7 +335,7 @@ export class Voyage {
   /** Draws one frame of scene `s` at time `t` seconds; `dt` advances the dust. */
   draw(s: Scene, t: number, dt: number, look: [number, number] = [0, 0]) {
     const c = this.canvas
-    const dpr = Math.min(devicePixelRatio || 1, this.cheap ? 1 : 2)
+    const dpr = dprCap(this.cheap ? 1 : 2)
     const cw = Math.max(16, Math.round(c.clientWidth * dpr))
     const ch = Math.max(16, Math.round(c.clientHeight * dpr))
     const scale = this.gov.tick(dt * 1000)

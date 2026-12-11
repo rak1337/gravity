@@ -12,6 +12,7 @@ import { cross, dot, norm, type V3 } from '../lib/gl.ts'
 import type { Shape } from './render.ts'
 import { DSK_FLOATS, KIND, MODE, MotionScene, Ribbons, SPR_FLOATS, linear, type Cam } from './motionGL.ts'
 import './motion.css'
+import { dprCap } from '../lib/quality.ts'
 
 type Dim = 1 | 2 | 3 | 4 | 5
 
@@ -606,7 +607,7 @@ export default function Motion({ onBack, shape }: { onBack: () => void; shape: S
       }
     }
 
-    const dpr = Math.min(devicePixelRatio || 1, 2)
+    const dpr = dprCap(2)
     const cw = Math.round(w * dpr)
     const ch = Math.round(h * dpr)
     sc.gr.governor.setMax(Math.min(1, 1.25 / dpr))

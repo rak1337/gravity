@@ -5,6 +5,7 @@
 // Decoration only: nothing here is a result, so it draws no number and never asks the engine.
 import { useEffect, useRef, useState } from 'react'
 import { REST, Voyage, type Scene } from '../film/voyage.ts'
+import { dprCap } from '../lib/quality.ts'
 
 type Layer = { img: HTMLCanvasElement; depth: number }
 
@@ -127,7 +128,7 @@ function PaintedSky() {
     let t0 = performance.now()
 
     const build = () => {
-      dpr = Math.min(2, devicePixelRatio || 1)
+      dpr = dprCap(2)
       w = innerWidth
       h = innerHeight
       c.width = Math.round(w * dpr)

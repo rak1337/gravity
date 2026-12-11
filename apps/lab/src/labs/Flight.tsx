@@ -4,6 +4,7 @@ import { fix, sci } from '../lib/format.ts'
 import { FlightRenderer } from '../lib/flight.ts'
 import { Toggle } from '../lib/ui.tsx'
 import type { ResultOf } from '@gravity/engine'
+import { dprCap } from '../lib/quality.ts'
 
 type Kin = ResultOf<'sr.kinematics'>
 
@@ -115,7 +116,7 @@ export function Flight({ k, setK, K }: { k: number; setK: (k: number) => void; K
       m.z = (m.z + u * dTau * UNITS_PER_LS) % 80
     }
 
-    const dpr = Math.min(devicePixelRatio || 1, 2)
+    const dpr = dprCap(2)
     const t0 = performance.now()
     try {
       r.render(

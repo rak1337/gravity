@@ -1,6 +1,7 @@
 import { useRef } from 'react'
 import { fit, reducedMotion, useFrame, useLatest, useSize } from '../../lib/hooks.ts'
 import { INK } from '../../lib/color.ts'
+import { dprCap } from '../../lib/quality.ts'
 
 // The GPS constellation drawn to scale around a sunlit Earth, in time-lapse. Geometry and the
 // sidereal spin are drawing only. The world around it turns the engine's `earth.orbit` rates into
@@ -247,7 +248,7 @@ export function ConstellationView({ lapse, running, signals, iss, sync, periods,
     const W = size.w
     const H = size.h
     const g = fit(cv, W, H)
-    const dpr = Math.min(window.devicePixelRatio || 1, 2)
+    const dpr = dprCap(2)
     // Drawn straight over the shell's sky, so the stars show through.
     g.clearRect(0, 0, W, H)
     const aGps = 1 + GPS_ALT / R_E

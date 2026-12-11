@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { reducedMotion, useFrame, useLatest, useSize } from '../../lib/hooks.ts'
 import { SpacetimeRenderer, kerrGeometry, type ColourMode } from '../../lib/spacetime.ts'
 import type { ResultOf } from '@gravity/engine'
+import { dprCap } from '../../lib/quality.ts'
 
 export interface Pose {
   spin: number
@@ -139,7 +140,7 @@ export function HoleView(p: {
       if (s.falling && radius < rh * 1.04) s.onLanded()
     }
 
-    const dpr = Math.min(devicePixelRatio || 1, 2)
+    const dpr = dprCap(2)
     const t0 = performance.now()
     try {
       r.render(

@@ -13,6 +13,7 @@ import type { Shape } from '../galaxy/render.ts'
 import type { GalaxyInfo } from '@gravity/engine'
 import { DIMS, ROWS, SHOTS, long, when, word, type Dim, type Facts } from './shots.ts'
 import './move.css'
+import { dprCap } from '../lib/quality.ts'
 
 const ARGS = {}
 const MW = { id: 'milky_way' }
@@ -773,7 +774,7 @@ export default function Move({ onLeave }: { onLeave: () => void }) {
     lastV.current = V
     if (sc) {
       env.current = bt.ready ? env.current + (1 - env.current) * (still ? 1 : 1 - Math.exp(-bt.dt * 1.1)) : 0
-      const dpr = Math.min(devicePixelRatio || 1, 2)
+      const dpr = dprCap(2)
       const cw = Math.round(size.w * dpr)
       const ch = Math.round(size.h * dpr)
       const gc = glCanvas.current!

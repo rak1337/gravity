@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { GLSL_COMMON, Stage } from '../lib/gl.ts'
 import { GLSL_INK } from '../lib/ink.ts'
 import { Sky } from './Sky.tsx'
+import { dprCap } from '../lib/quality.ts'
 
 const FRAG = `#version 300 es
 precision highp float;
@@ -107,7 +108,7 @@ export function InkSky({ live }: { live: boolean }) {
     let t = 30
     let acc = 0
     const draw = (step: number) => {
-      const dpr = Math.min(devicePixelRatio || 1, 2)
+      const dpr = dprCap(2)
       const cw = Math.round(c.clientWidth * dpr)
       const ch = Math.round(c.clientHeight * dpr)
       if (!cw || !ch) return

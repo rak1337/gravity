@@ -1,6 +1,7 @@
 import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { EngineErrorShape, Op, RequestOf, ResultOf } from '@gravity/engine'
 import { channel } from './engine.ts'
+import { dprCap } from './quality.ts'
 
 export interface Size {
   w: number
@@ -31,7 +32,7 @@ export function useSize<T extends HTMLElement>(): [RefObject<T | null>, Size] {
 
 /** Sizes a canvas for the device pixel ratio and returns a context in CSS pixels. */
 export function fit(c: HTMLCanvasElement, w: number, h: number, cap = 2): CanvasRenderingContext2D {
-  const dpr = Math.min(window.devicePixelRatio || 1, cap)
+  const dpr = dprCap(cap)
   const W = Math.max(1, Math.round(w * dpr))
   const H = Math.max(1, Math.round(h * dpr))
   if (c.width !== W) c.width = W

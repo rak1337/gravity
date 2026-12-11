@@ -8,6 +8,7 @@ import { Game, blankInput, type Body, type Mote, type Note } from './comet.ts'
 import { Field, Overlay, type Cam } from './render.ts'
 import { Sfx } from './sfx.ts'
 import './game.css'
+import { dprCap } from '../lib/quality.ts'
 
 // renamed when the scoring changed, so a record from the old rules does not stand over the new ones
 const HI = 'perihelion.best.2'
@@ -208,7 +209,7 @@ export default function Perihelion({ onLeave }: { onLeave: () => void }) {
         cam.y = asp > 1 ? 0 : -cam.view * 0.12
       }
 
-      const dpr = Math.min(devicePixelRatio || 1, 2)
+      const dpr = dprCap(2)
       const cw = Math.round(gl.clientWidth * Math.min(dpr, 1.5))
       const ch = Math.round(gl.clientHeight * Math.min(dpr, 1.5))
       const pw = Math.round(pad.clientWidth * dpr)

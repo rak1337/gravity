@@ -6,6 +6,7 @@ import { SpacetimeRenderer, kerrGeometry, type ColourMode } from '../../lib/spac
 import { duration, sci } from '../../lib/format.ts'
 import './explore.css'
 import type { ResultOf } from '@gravity/engine'
+import { dprCap } from '../../lib/quality.ts'
 
 type Fall = ResultOf<'kerr.infall'>
 
@@ -153,7 +154,7 @@ export default function Explore() {
         setPos({ r: Number(c.r.toPrecision(4)), theta: Math.round(c.theta * 10) / 10 })
       }
     }
-    const dpr = Math.min(devicePixelRatio || 1, 2), t0 = performance.now()
+    const dpr = dprCap(2), t0 = performance.now()
     try {
       r.render(
         {
