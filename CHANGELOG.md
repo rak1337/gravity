@@ -2,10 +2,14 @@
 
 ## Unreleased
 
+## 0.3.2 (2026-12-21)
+
 Faster to load and smoother on phones, tablets and older laptops.
 
 - **Planet and sky maps are 45% smaller** (9.4 MB to 5.2 MB) at the same resolution: re-encoded as progressive JPEG at quality 86 instead of near-lossless.
 - **Low-end devices draw at 1.5 device pixels per CSS pixel at most.** Phones, tablets and machines with four cores or less no longer ray-trace the black hole and the other full-screen views at 2x. Desktops that keep up are unchanged.
+- **README** reorganised into the standard layout shared by all rakshak.dev projects, and the repository's website
+  link now points at gravity.rakshak.dev.
 
 ## 0.3.1 (2026-12-09)
 
