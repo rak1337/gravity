@@ -1,16 +1,10 @@
-<div align="center">
-
-<img src="docs/logo.svg" alt="" width="96" height="96">
-
 # Gravity
 
-**How fast does time go? A relativity laboratory where every number comes from one physics engine.**
+How fast does time go? A relativity laboratory where every number comes from one physics engine.
+
+**Live:** [gravity.rakshak.dev](https://gravity.rakshak.dev)
 
 <img src="docs/images/landing.jpg" alt="The Gravity landing page: How fast does time go? A map of labs (Speed, Earth &amp; GPS, Gravity wells, Black holes, Event horizon, Cosmos, the film) over a contoured spacetime" width="900">
-
-**Live at [gravity.rakshak.dev](https://gravity.rakshak.dev)** · [Changelog](CHANGELOG.md) · latest release [v0.3.1](https://github.com/rak1337/gravity/releases/tag/v0.3.1)
-
-</div>
 
 Gravity is a set of interactive labs about time dilation, from a GPS satellite to the edge of a
 spinning black hole. The physics engine is written in Rust with no dependencies and runs in the
@@ -21,21 +15,18 @@ engine runs from the command line, so any number in the labs can be reproduced i
 
 ## Quick start
 
-You need Node 24 or newer and [rustup](https://rustup.rs). The pinned Rust toolchain and the
-`wasm32-unknown-unknown` target install themselves on the first build.
+Open [gravity.rakshak.dev](https://gravity.rakshak.dev). To run it locally you need Node 24 or newer and
+[rustup](https://rustup.rs); the pinned Rust toolchain and the `wasm32-unknown-unknown` target install themselves on
+the first build.
 
 ```bash
 npm install
-```
-
-```bash
 npm run dev
 ```
 
-Then open http://127.0.0.1:5190. The first run compiles the engine to WebAssembly before Vite
-starts.
+Then open http://127.0.0.1:5190. The first run compiles the engine to WebAssembly before Vite starts.
 
-## What's inside
+## Features
 
 <table>
 <tr>
@@ -68,6 +59,7 @@ back to the map.
 
 ### Spacetime, the guided film
 
+
 <img src="docs/images/spacetime.jpg" alt="The Spacetime film at the black hole chapter: a lensed accretion disk with the caption about the blazing and fading sides" width="900">
 
 The node in the middle of the map opens Spacetime, a guided film that runs through space, time,
@@ -75,21 +67,14 @@ gravity, a black hole, falling in, time dilation, home and the cosmos, with live
 original synthesised score. Link to any moment with `#/spacetime?t=<seconds>`, for example
 http://127.0.0.1:5190/#/spacetime?t=150.
 
-## Scripts
+## Usage
 
-| Script | What it does |
-| --- | --- |
-| `npm run dev` | Builds the engine, then starts the lab at http://127.0.0.1:5190 |
-| `npm run build` | Builds the engine, then a production build of the lab into `apps/lab/dist` |
-| `npm run preview` | Serves that build at http://127.0.0.1:5190 |
-| `npm run build:wasm` | Compiles `gravity-wasm` in release mode and copies it to `packages/engine/gravity.wasm` |
-| `npm test` | Rust tests, a wasm build, then the TypeScript engine tests in Node |
-| `npm run typecheck` | TypeScript, no emit |
-| `npm run check` | rustfmt, clippy with warnings as errors, all tests and the typecheck |
+### The labs
 
-## The engine
+Press `?` in any lab for its "How this works" sheet, and `Esc` to go back to the map. Link to any moment of the film
+with `#/spacetime?t=<seconds>`.
 
-### From the command line
+### The engine from the command line
 
 A request is a JSON object with an `op` and its arguments. Pass it as an argument, or pipe
 newline-delimited requests on stdin:
@@ -137,7 +122,8 @@ The argument and result types for each are in
 
 </details>
 
-### From TypeScript
+### The engine from TypeScript
+
 
 `@gravity/engine` wraps the wasm build in a typed call. It works in browsers, workers and Node, and
 needs `npm run build:wasm` first.
@@ -155,17 +141,7 @@ requests. `raw(json)` takes and returns the JSON strings directly. `createEngine
 engine from a `WebAssembly.Module` you compiled yourself. The package is private to this workspace
 and is not published to npm.
 
-### Precision
-
-- Clock rates are carried as ln(dτ/dt) and offsets are recovered with `expm1`, so an offset of
-  1e-20 keeps its digits.
-- Near-extremal Kerr spins are passed as ε = 1 − a, so ε ≈ 1e-14 still works.
-- Constants are the 2019 SI exact values, CODATA 2022 and IAU 2015 nominal values. Gravitational
-  parameters come from JPL DE440.
-- Earth clocks follow chronometric geodesy relative to Terrestrial Time, on the geoid or on the
-  ellipsoid.
-
-## How it fits together
+## How it works
 
 ```mermaid
 flowchart LR
@@ -198,22 +174,18 @@ scripts               the wasm build
 docs                  the logo and screenshots for this README
 ```
 
-## Contributing
+## Precision
 
-Run `npm run check` before opening a pull request; CI runs the same command. The full guide is in
-[`CONTRIBUTING.md`](CONTRIBUTING.md), and the important rules are these:
 
-- All physics lives in `crates/gravity-core`. The interface never computes a clock rate; it asks
-  the engine.
-- `gravity-core` has no dependencies and carries its own JSON parser. Keep it that way.
-- Carry rates as ln(dτ/dt). Never form `1 - x` for a small offset.
-- A new operation needs a handler in `protocol.rs`, an entry in `capabilities`, a Rust test and a
-  type in `packages/engine/src/protocol.ts`. Rebuild the wasm after any Rust change.
-- Every result states its `model` and `kind`. Don't show a number in the interface that the engine
-  did not produce.
+- Clock rates are carried as ln(dτ/dt) and offsets are recovered with `expm1`, so an offset of
+  1e-20 keeps its digits.
+- Near-extremal Kerr spins are passed as ε = 1 − a, so ε ≈ 1e-14 still works.
+- Constants are the 2019 SI exact values, CODATA 2022 and IAU 2015 nominal values. Gravitational
+  parameters come from JPL DE440.
+- Earth clocks follow chronometric geodesy relative to Terrestrial Time, on the geoid or on the
+  ellipsoid.
 
-<details>
-<summary>Troubleshooting</summary>
+## Troubleshooting
 
 **"Could not load the engine" or a missing `gravity.wasm`.** The wasm file is built, not checked
 in. Run `npm run build:wasm` (`npm run dev`, `npm run build` and `npm test` do this for you).
@@ -230,15 +202,40 @@ Node 24 or newer.
 **No sound in the film.** Browsers start audio only after a click or key press. Use the play
 control in the film, or "Music off" in the labs.
 
-</details>
+## Development
 
-## Deployment
+| Script | What it does |
+| --- | --- |
+| `npm run dev` | Builds the engine, then starts the lab at http://127.0.0.1:5190 |
+| `npm run build` | Builds the engine, then a production build of the lab into `apps/lab/dist` |
+| `npm run preview` | Serves that build at http://127.0.0.1:5190 |
+| `npm run build:wasm` | Compiles `gravity-wasm` in release mode and copies it to `packages/engine/gravity.wasm` |
+| `npm test` | Rust tests, a wasm build, then the TypeScript engine tests in Node |
+| `npm run typecheck` | TypeScript, no emit |
+| `npm run check` | rustfmt, clippy with warnings as errors, all tests and the typecheck |
 
-`npm run build` writes a static site to `apps/lab/dist` that any static host can serve. Production is
+## Releases and deployment
+
+- The version is in `Cargo.toml` and releases are tagged `vX.Y.Z`; each is described in [CHANGELOG.md](CHANGELOG.md).
+- `npm run build` writes a static site to `apps/lab/dist` that any static host can serve. Production is
 https://gravity.rakshak.dev, a Cloudflare Worker (`apps/lab/wrangler.toml`) built on every push to
 `main` by Cloudflare Workers Builds with `scripts/cloudflare-build.sh`, served over HTTPS only. Local
 development and preview stay on plain HTTP at 127.0.0.1.
 
+## Contributing
+
+Run `npm run check` before opening a pull request; CI runs the same command. The full guide is in
+[`CONTRIBUTING.md`](CONTRIBUTING.md), and the important rules are these:
+
+- All physics lives in `crates/gravity-core`. The interface never computes a clock rate; it asks
+  the engine.
+- `gravity-core` has no dependencies and carries its own JSON parser. Keep it that way.
+- Carry rates as ln(dτ/dt). Never form `1 - x` for a small offset.
+- A new operation needs a handler in `protocol.rs`, an entry in `capabilities`, a Rust test and a
+  type in `packages/engine/src/protocol.ts`. Rebuild the wasm after any Rust change.
+- Every result states its `model` and `kind`. Don't show a number in the interface that the engine
+  did not produce.
+
 ## License
 
-[MIT](LICENSE)
+MIT, see [LICENSE](LICENSE). Built by [Rakshak D S](https://rakshak.dev).
