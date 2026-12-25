@@ -14,7 +14,8 @@
 - Local dev and preview run on plain HTTP at 127.0.0.1. Production (gravity.rakshak.dev, not yet
   deployed) must be HTTPS only; enforce it there, not locally. Never install a CA or touch the
   trust store for the user.
-- Before handing off: `npm run check`.
+- While editing: `npm run check:quick`, which skips the wasm build and the engine's TypeScript tests.
+  Before handing off: `npm run check`.
 - No AI attribution in commits, PRs, tags or release notes.
 
 ## Skills
