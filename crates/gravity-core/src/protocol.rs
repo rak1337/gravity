@@ -2331,6 +2331,7 @@ fn tag(j: &Json, op: &str) -> Json {
 
 pub const OPS: &[(&str, &str)] = &[
     ("capabilities", "List operations and protocol version"),
+    ("units", "The light-year, year, day and c in SI units"),
     ("batch", "Run up to 512 requests in one call"),
     ("constants", "Physical constants used by the engine"),
     ("bodies", "Catalogue of bodies with surface clock rates"),
@@ -2455,7 +2456,7 @@ pub const OPS: &[(&str, &str)] = &[
     ),
     ("galaxy.model", "Parameters of the procedural galaxy"),
     (
-        "galaxy.density",
+        "galaxy.where",
         "Star density and arm strength at a point in the galaxy",
     ),
     ("galaxy.sector", "Every star near a point, nearest first"),
@@ -2511,6 +2512,8 @@ mod tests {
     fn every_op_answers() {
         let reqs = [
             r#"{"op":"capabilities"}"#,
+            r#"{"op":"units"}"#,
+            r#"{"op":"batch","requests":[{"op":"units"}]}"#,
             r#"{"op":"constants"}"#,
             r#"{"op":"bodies"}"#,
             r#"{"op":"sr.kinematics","gamma":2}"#,
@@ -2572,7 +2575,17 @@ mod tests {
             let out = handle(r);
             assert!(out.starts_with(r#"{"ok":true"#), "{r} → {out}");
         }
-        assert_eq!(reqs.len(), super::OPS.len());
+        // The list `capabilities` gives and the operations tried here are the same, name for name.
+        let tried: std::collections::BTreeSet<_> = reqs
+            .iter()
+            .map(|r| {
+                let j = super::json::parse(r).unwrap();
+                j.get("op").unwrap().as_str().unwrap().to_string()
+            })
+            .collect();
+        let listed: std::collections::BTreeSet<_> =
+            super::OPS.iter().map(|o| o.0.to_string()).collect();
+        assert_eq!(tried, listed);
     }
 
     #[test]
