@@ -316,7 +316,7 @@ function ConstantsScene() {
   const c = useEngine('constants', {})
   return (
     <Stage>
-      <div className="gx-fill gx-table">
+      <div className="gx-fill gx-sheet">
         <table>
           <thead>
             <tr>
@@ -356,7 +356,7 @@ function OpsScene() {
         )
       }
     >
-      <div className="gx-fill gx-table">
+      <div className="gx-fill gx-sheet">
         <table>
           <tbody>
             {c.data?.ops.map((o) => (
