@@ -123,7 +123,7 @@ export default function Film({ onLeave }: { onLeave: () => void }) {
     const s = score.current
     if (s) {
       // From the very start, the score's first chord lands as the ship leaves the tunnel.
-      void s.start(chapterAt(at).mood, at < 1 ? ARRIVAL - at : undefined)
+      void s.start(chapterAt(at).mood, at < 1 ? () => ARRIVAL - T.current : undefined)
       s.setMood(chapterAt(at).mood, 0.5)
       s.setVolume(muted ? 0 : 0.8)
     }
