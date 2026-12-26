@@ -227,7 +227,7 @@ function Fall({ massId, setMassId }: { massId: MassId; setMassId: (m: MassId) =>
           playing={running}
           label={running ? 'Pause the fall' : zone === 'end' ? 'Fall again' : 'Fall'}
           onClick={() => {
-            if (!running && cam.current.u >= 1) cam.current.u = 0
+            if (!running && zone === 'end') cam.current.u = 0
             setRunning((v) => !v)
           }}
         />
