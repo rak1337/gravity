@@ -955,7 +955,6 @@ function Outside({ massId, setMassId }: { massId: MassId; setMassId: (m: MassId)
   const B = beacon.data
   const [frac, setFrac] = useState(0)
   const [playing, setPlaying] = useState(false)
-  const still = reducedMotion()
   const tEnd = B ? num(B.t_g_1em3) * 1.15 : 1
   useFrame(
     (_t, dt) => {
@@ -968,7 +967,7 @@ function Outside({ massId, setMassId }: { massId: MassId; setMassId: (m: MassId)
         return n
       })
     },
-    playing && !still,
+    playing,
   )
   const curve = useMemo(() => {
     if (!B) return null
