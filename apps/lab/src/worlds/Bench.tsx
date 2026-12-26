@@ -135,8 +135,8 @@ function SweepScene() {
     setRes({ x: xs, ys, errors: failed.length, ms, first: failed[0]?.error?.message })
   }
   useEffect(() => {
-    void run()
     // Rerun when a preset is picked; edits wait for the Run button.
+    if (s.name !== 'custom') void run()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s.name])
 
