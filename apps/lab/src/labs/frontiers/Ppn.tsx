@@ -77,7 +77,7 @@ export function Ppn() {
               </div>
               <Readouts>
                 <Readout label="Light bending at the Sun’s limb" value={`${fix(D.deflection_arcsec, 5)}″`} sub={`GR ${fix(D.gr.deflection_arcsec, 5)}″`} tone="gold" />
-                <Readout label="Shapiro delay, Earth–Sun–Mars" value={`${fix(D.shapiro_us, 3)} µs`} sub={`GR ${fix(D.gr.shapiro_us, 3)} µs`} tone="light" />
+                <Readout label="Shapiro delay, Earth–Sun–Cassini" value={`${fix(D.shapiro_us, 3)} µs`} sub={`GR ${fix(D.gr.shapiro_us, 3)} µs`} tone="light" />
                 <Readout label="Mercury’s perihelion" value={`${fix(D.perihelion_arcsec_cy, 4)}″ per century`} sub={`GR ${fix(D.gr.perihelion_arcsec_cy, 4)}″`} tone="slow" />
                 <Readout label="Nordtvedt η" value={signed(D.nordtvedt_eta, 3)} sub={`Moon’s orbit polarised by ${sci(D.llr_range_m, 3)} m`} tone="fast" />
               </Readouts>

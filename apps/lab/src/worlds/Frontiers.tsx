@@ -563,7 +563,7 @@ function PpnScene() {
                 </Line>
                 <Line k="Δt" ink="cool">
                   <span className="gx-m">
-                    <b>{fix(D.shapiro_us, 3)} µs</b> <span className="gx-dim">Shapiro delay, Earth to Mars past the Sun; GR {fix(D.gr.shapiro_us, 3)} µs</span>
+                    <b>{fix(D.shapiro_us, 3)} µs</b> <span className="gx-dim">Shapiro delay, Earth to Cassini past the Sun; GR {fix(D.gr.shapiro_us, 3)} µs</span>
                   </span>
                 </Line>
                 <Line k="Δϖ" ink="hot">
