@@ -249,7 +249,7 @@ export default function Film({ onLeave }: { onLeave: () => void }) {
       className={`film is-${phase}${noGL ? ' no-gl' : ''}`}
       data-paused={paused || undefined}
       // Opened from a link with no click behind it, the browser holds the sound back until the first touch.
-      onPointerDown={() => void score.current?.resume()}
+      onPointerDown={() => void (paused || score.current?.resume())}
     >
       <canvas ref={sky} className="film-sky" aria-hidden />
       <canvas ref={ink} className="film-ink" aria-hidden />
