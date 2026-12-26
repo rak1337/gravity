@@ -344,8 +344,8 @@ function HawkingScene() {
         </Now>
         <p>
           Hawking (1974) found that a horizon turns vacuum fluctuations into thermal radiation, at a temperature inversely
-          proportional to the mass. Smaller is hotter, and hotter loses mass faster, so evaporation runs away: press
-          Evaporate it and the last instants are a flash.
+          proportional to the mass. Smaller is hotter, and hotter loses mass faster, so evaporation runs away
+          and the last instants are a flash.
         </p>
         <p>
           Stellar holes are far colder than the cosmic background and only grow. A hole made in the early universe with the
@@ -563,7 +563,7 @@ function PpnScene() {
                 </Line>
                 <Line k="Δt" ink="cool">
                   <span className="gx-m">
-                    <b>{fix(D.shapiro_us, 3)} µs</b> <span className="gx-dim">Shapiro delay, Earth to Mars past the Sun; GR {fix(D.gr.shapiro_us, 3)} µs</span>
+                    <b>{fix(D.shapiro_us, 3)} µs</b> <span className="gx-dim">Shapiro delay, Earth to Cassini past the Sun; GR {fix(D.gr.shapiro_us, 3)} µs</span>
                   </span>
                 </Line>
                 <Line k="Δϖ" ink="hot">
@@ -606,7 +606,7 @@ function PpnScene() {
         </p>
         <Tex block>{String.raw`\delta\theta = \frac{1+\gamma}{2}\,\frac{4GM}{c^2b},\quad \Delta\varpi = \frac{2+2\gamma-\beta}{3}\,\frac{6\pi GM}{c^2a(1-e^2)},\quad \eta = 4\beta-\gamma-3,\quad \gamma_{\rm BD} = \frac{1+\omega}{2+\omega}`}</Tex>
         <p>
-          Bounds are 1σ values from Bertotti, Iess and Tortora 2003 (Cassini), Genova et al. 2018 (MESSENGER) and Hofmann and
+          Bounds are 1σ values from Bertotti, Iess and Tortora 2003 (Cassini), Park et al. 2017 (MESSENGER) and Hofmann and
           Müller 2018 (lunar ranging). The glow is the combined χ² of the three, assuming independent Gaussian errors.
         </p>
       </Guide>

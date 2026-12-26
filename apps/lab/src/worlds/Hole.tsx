@@ -608,7 +608,7 @@ function HoleGuide({
         <Now title={landed ? 'At the horizon' : f ? `${duration(f.tau_to_horizon * f.time_unit_s)} to the horizon, on your clock` : 'Integrating the fall'} kind={f?.kind}>
           {landed
             ? 'You crossed in a finite time on your own clock. Someone far away, watching, would see you slow and redden forever and never see you cross.'
-            : 'You drop from rest at 30 M around a hole the mass of Sgr A*. Your clock and a distant one are compared at every step.'}
+            : 'You fall from 30 M around a hole the mass of Sgr A*, having dropped from rest far away. Your clock and a distant one are compared at every step.'}
         </Now>
         <p className="gx-lede">Your own clock reaches the horizon. The distant clock in the readout keeps running: in its time, you never arrive.</p>
         <section>

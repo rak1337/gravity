@@ -9,10 +9,14 @@ fn main() {
     }
     let stdin = std::io::stdin();
     let mut out = std::io::stdout().lock();
-    for line in stdin.lock().lines().map_while(Result::ok) {
-        if line.trim().is_empty() {
-            continue;
-        }
-        let _ = writeln!(out, "{}", gravity_core::protocol::handle(&line));
+    for line in stdin.lock().split(b'\n').map_while(Result::ok) {
+        let answer = match std::str::from_utf8(&line) {
+            Ok(text) if text.trim().is_empty() => continue,
+            Ok(text) => gravity_core::protocol::handle(text),
+            Err(_) => {
+                r#"{"ok":false,"error":{"kind":"invalid","message":"Request is not UTF-8"}}"#.into()
+            }
+        };
+        let _ = writeln!(out, "{answer}");
     }
 }

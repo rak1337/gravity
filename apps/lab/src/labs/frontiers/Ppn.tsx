@@ -77,7 +77,7 @@ export function Ppn() {
               </div>
               <Readouts>
                 <Readout label="Light bending at the Sun’s limb" value={`${fix(D.deflection_arcsec, 5)}″`} sub={`GR ${fix(D.gr.deflection_arcsec, 5)}″`} tone="gold" />
-                <Readout label="Shapiro delay, Earth–Sun–Mars" value={`${fix(D.shapiro_us, 3)} µs`} sub={`GR ${fix(D.gr.shapiro_us, 3)} µs`} tone="light" />
+                <Readout label="Shapiro delay, Earth–Sun–Cassini" value={`${fix(D.shapiro_us, 3)} µs`} sub={`GR ${fix(D.gr.shapiro_us, 3)} µs`} tone="light" />
                 <Readout label="Mercury’s perihelion" value={`${fix(D.perihelion_arcsec_cy, 4)}″ per century`} sub={`GR ${fix(D.gr.perihelion_arcsec_cy, 4)}″`} tone="slow" />
                 <Readout label="Nordtvedt η" value={signed(D.nordtvedt_eta, 3)} sub={`Moon’s orbit polarised by ${sci(D.llr_range_m, 3)} m`} tone="fast" />
               </Readouts>
@@ -104,7 +104,7 @@ export function Ppn() {
       <Notes>
         <Tex block>{String.raw`\delta\theta = \frac{1+\gamma}{2}\,\frac{4GM}{c^2b},\quad \Delta\varpi = \frac{2+2\gamma-\beta}{3}\,\frac{6\pi GM}{c^2a(1-e^2)},\quad \eta = 4\beta-\gamma-3,\quad \gamma_{\rm BD} = \frac{1+\omega}{2+\omega}`}</Tex>
         <p>
-          Bounds are 1σ values from Bertotti, Iess &amp; Tortora 2003 (Cassini), Genova et al. 2018 (MESSENGER) and
+          Bounds are 1σ values from Bertotti, Iess &amp; Tortora 2003 (Cassini), Park et al. 2017 (MESSENGER) and
           Hofmann &amp; Müller 2018 (LLR). The shading shows the combined χ² of the three, assuming independent Gaussian
           errors; the published analyses are joint fits with other parameters.
         </p>
