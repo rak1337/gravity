@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Frontiers names the right spacecraft and paper.** The Shapiro delay shown is for a signal between Earth and Cassini, not Mars, and the MESSENGER bound comes from Park et al. 2017. The numbers were already right.
+- **The fall into a black hole starts from rest far away,** not from rest at 30 M. The text now says what the engine computes.
+- **The Hawking guide** no longer points to a button that isn't there.
+- **The engine says no to requests it can't answer.** A Doppler shift at or above c, a twin trip with no speed, a geodesic with one turning point and a cosmology with no valid point used to come back as successes full of gaps. Each now gives an error.
+- **`capabilities` lists the operations that exist:** `galaxy.where` and `units` are in, and `galaxy.density`, which never answered, is out.
+- **The command line** answers every line it is given, even after one that isn't UTF-8, and a broken Unicode escape no longer swallows the character after it.
+
 ## 0.3.2 (2026-12-21)
 
 Faster to load and smoother on phones, tablets and older laptops.
