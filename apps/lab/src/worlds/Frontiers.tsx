@@ -344,8 +344,8 @@ function HawkingScene() {
         </Now>
         <p>
           Hawking (1974) found that a horizon turns vacuum fluctuations into thermal radiation, at a temperature inversely
-          proportional to the mass. Smaller is hotter, and hotter loses mass faster, so evaporation runs away: press
-          Evaporate it and the last instants are a flash.
+          proportional to the mass. Smaller is hotter, and hotter loses mass faster, so evaporation runs away
+          and the last instants are a flash.
         </p>
         <p>
           Stellar holes are far colder than the cosmic background and only grow. A hole made in the early universe with the
