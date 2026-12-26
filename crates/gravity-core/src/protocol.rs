@@ -1209,24 +1209,23 @@ fn dispatch(j: &Json) -> Res<Json> {
                 Kind::Timelike
             };
             let r0 = a.num("r")?;
-            let (e, l, rd) = if let (Some(rp), Some(ra)) = (a.opt("periapsis")?, a.opt("apoapsis")?)
-            {
-                let (e, l) = geodesic::bound_orbit(rp, ra)?;
-                (e, l, 0.0)
-            } else {
-                geodesic::constants(
-                    kind,
-                    Start {
-                        r: r0,
-                        beta_r: a.or("beta_r", 0.0)?,
-                        beta_phi: a.or("beta_phi", 0.0)?,
-                    },
-                )?
-            };
-            let r_start = if a.opt("periapsis")?.is_some() {
-                a.num("periapsis")?
-            } else {
-                r0
+            let (e, l, rd, r_start) = match (a.opt("periapsis")?, a.opt("apoapsis")?) {
+                (Some(rp), Some(ra)) => {
+                    let (e, l) = geodesic::bound_orbit(rp, ra)?;
+                    (e, l, 0.0, rp)
+                }
+                (None, None) => {
+                    let (e, l, rd) = geodesic::constants(
+                        kind,
+                        Start {
+                            r: r0,
+                            beta_r: a.or("beta_r", 0.0)?,
+                            beta_phi: a.or("beta_phi", 0.0)?,
+                        },
+                    )?;
+                    (e, l, rd, r0)
+                }
+                _ => return Err(Error::invalid("Give periapsis and apoapsis together")),
             };
             let lim = Limits {
                 max_tau: a.or("max_tau", 5000.0)?,
@@ -2623,6 +2622,14 @@ mod tests {
             handle(r#"{"op":"sr.twin","beta":-0.8,"distance_ly":4}"#)
                 .contains(r#""kind":"domain""#)
         );
+    }
+
+    #[test]
+    fn a_bound_orbit_needs_both_turning_points() {
+        let lone = r#"{"op":"geodesic.schwarzschild","r":10,"beta_phi":0.4,"periapsis":20}"#;
+        assert!(handle(lone).contains(r#""kind":"invalid""#));
+        let both = r#"{"op":"geodesic.schwarzschild","r":7,"periapsis":7,"apoapsis":40,"n":20}"#;
+        assert!(handle(both).starts_with(r#"{"ok":true"#));
     }
 
     #[test]
