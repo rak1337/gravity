@@ -606,7 +606,7 @@ function PpnScene() {
         </p>
         <Tex block>{String.raw`\delta\theta = \frac{1+\gamma}{2}\,\frac{4GM}{c^2b},\quad \Delta\varpi = \frac{2+2\gamma-\beta}{3}\,\frac{6\pi GM}{c^2a(1-e^2)},\quad \eta = 4\beta-\gamma-3,\quad \gamma_{\rm BD} = \frac{1+\omega}{2+\omega}`}</Tex>
         <p>
-          Bounds are 1σ values from Bertotti, Iess and Tortora 2003 (Cassini), Genova et al. 2018 (MESSENGER) and Hofmann and
+          Bounds are 1σ values from Bertotti, Iess and Tortora 2003 (Cassini), Park et al. 2017 (MESSENGER) and Hofmann and
           Müller 2018 (lunar ranging). The glow is the combined χ² of the three, assuming independent Gaussian errors.
         </p>
       </Guide>
