@@ -103,7 +103,11 @@ export default function Film({ onLeave }: { onLeave: () => void }) {
 
   const seek = (to: number) => {
     T.current = clamp(to, 0, LENGTH - 0.05)
-    if (phaseRef.current === 'ended') setPhase('playing')
+    if (phaseRef.current === 'ended') {
+      // The end changed the music, so the chapter sets its own mood again.
+      shown.current.chapter = ''
+      setPhase('playing')
+    }
   }
 
   const begin = (at = T.current) => {
