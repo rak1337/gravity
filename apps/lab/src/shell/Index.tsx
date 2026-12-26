@@ -102,6 +102,8 @@ export function Index({ onEnter }: { onEnter: (id: string, x: number, y: number)
   const portrait = size.h > size.w * 1.1
   // Landscape: the map runs under the heading, whose corner the spots leave clear. Portrait: below it.
   const top = portrait ? (head.h || 120) + 24 : 40
+  // Where a world sits from left to right; a portrait map swaps the axes.
+  const across = (id: string) => SPOT[id]?.[portrait ? 1 : 0] ?? 0
   const nodes = useMemo(() => place(size.w, size.h, top, portrait ? 70 : 60), [size, top, portrait])
   const index = useMemo(() => new Map(WORLDS.map((w, i) => [w.id, i])), [])
   const edges = useMemo(() => EDGES.map(([a, b]) => [index.get(a)!, index.get(b)!] as const), [index])
@@ -359,7 +361,7 @@ export function Index({ onEnter }: { onEnter: (id: string, x: number, y: number)
             }}
             className="gx-node"
             data-seen={seen.has(w.id) || undefined}
-            data-side={(SPOT[w.id]?.[0] ?? 0) > 0.6 ? 'left' : (SPOT[w.id]?.[0] ?? 0) < -0.6 ? 'right' : undefined}
+            data-side={across(w.id) > 0.6 ? 'left' : across(w.id) < -0.6 ? 'right' : undefined}
             style={{ '--r': `${nodes[i]?.r ?? 30}px`, '--i': i } as React.CSSProperties}
             onPointerEnter={() => setHover(i)}
             onPointerLeave={() => setHover(null)}
