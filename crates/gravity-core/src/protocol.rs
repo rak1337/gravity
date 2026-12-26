@@ -327,12 +327,13 @@ fn dispatch(j: &Json) -> Res<Json> {
             let b = a.num("beta")?;
             let n = a.count("n", 181, MAX_POINTS)?;
             let th: Vec<f64> = linspace(0.0, std::f64::consts::PI, n).collect();
+            let doppler = th
+                .iter()
+                .map(|&t| sr::doppler(b, t))
+                .collect::<Result<Vec<_>, _>>()?;
             Ok(Json::obj()
                 .set("theta", arr(th.iter().copied()))
-                .set(
-                    "doppler",
-                    arr(th.iter().map(|&t| sr::doppler(b, t).unwrap_or(f64::NAN))),
-                )
+                .set("doppler", arr(doppler))
                 .set("aberrated", arr(th.iter().map(|&t| sr::aberrate(b, t))))
                 .set(
                     "model",
@@ -425,6 +426,9 @@ fn dispatch(j: &Json) -> Res<Json> {
             let d = a.num("distance_ly")?;
             if !(d > 0.0) {
                 return Err(Error::invalid("Distance must be positive"));
+            }
+            if !(k.beta > 0.0) {
+                return Err(Error::domain("The travelling twin must move"));
             }
             let t = 2.0 * d / k.beta;
             let tau = t / k.gamma;
@@ -1205,24 +1209,23 @@ fn dispatch(j: &Json) -> Res<Json> {
                 Kind::Timelike
             };
             let r0 = a.num("r")?;
-            let (e, l, rd) = if let (Some(rp), Some(ra)) = (a.opt("periapsis")?, a.opt("apoapsis")?)
-            {
-                let (e, l) = geodesic::bound_orbit(rp, ra)?;
-                (e, l, 0.0)
-            } else {
-                geodesic::constants(
-                    kind,
-                    Start {
-                        r: r0,
-                        beta_r: a.or("beta_r", 0.0)?,
-                        beta_phi: a.or("beta_phi", 0.0)?,
-                    },
-                )?
-            };
-            let r_start = if a.opt("periapsis")?.is_some() {
-                a.num("periapsis")?
-            } else {
-                r0
+            let (e, l, rd, r_start) = match (a.opt("periapsis")?, a.opt("apoapsis")?) {
+                (Some(rp), Some(ra)) => {
+                    let (e, l) = geodesic::bound_orbit(rp, ra)?;
+                    (e, l, 0.0, rp)
+                }
+                (None, None) => {
+                    let (e, l, rd) = geodesic::constants(
+                        kind,
+                        Start {
+                            r: r0,
+                            beta_r: a.or("beta_r", 0.0)?,
+                            beta_phi: a.or("beta_phi", 0.0)?,
+                        },
+                    )?;
+                    (e, l, rd, r0)
+                }
+                _ => return Err(Error::invalid("Give periapsis and apoapsis together")),
             };
             let lim = Limits {
                 max_tau: a.or("max_tau", 5000.0)?,
@@ -1291,9 +1294,18 @@ fn dispatch(j: &Json) -> Res<Json> {
             let m = model_arg(&a)?;
             let n = a.count("n", 200, 1000)?;
             let zmax = a.or("z_max", 20.0)?;
-            let rows: Vec<_> = logspace(1e-3, zmax, n)
-                .filter_map(|z| cosmo::at(m, z).ok())
-                .collect();
+            let mut rows = Vec::with_capacity(n);
+            let mut refused = None;
+            for z in logspace(1e-3, zmax, n) {
+                match cosmo::at(m, z) {
+                    Ok(r) => rows.push(r),
+                    Err(e) => refused = Some(e),
+                }
+            }
+            // Some models stop short of z_max; one that answers nowhere is a bad request.
+            if let (true, Some(e)) = (rows.is_empty(), refused) {
+                return Err(e);
+            }
             Ok(Json::obj()
                 .set("z", arr(rows.iter().map(|r| r.z)))
                 .set("age_gyr", arr(rows.iter().map(|r| r.age_gyr)))
@@ -2331,6 +2343,7 @@ fn tag(j: &Json, op: &str) -> Json {
 
 pub const OPS: &[(&str, &str)] = &[
     ("capabilities", "List operations and protocol version"),
+    ("units", "The light-year, year, day and c in SI units"),
     ("batch", "Run up to 512 requests in one call"),
     ("constants", "Physical constants used by the engine"),
     ("bodies", "Catalogue of bodies with surface clock rates"),
@@ -2455,7 +2468,7 @@ pub const OPS: &[(&str, &str)] = &[
     ),
     ("galaxy.model", "Parameters of the procedural galaxy"),
     (
-        "galaxy.density",
+        "galaxy.where",
         "Star density and arm strength at a point in the galaxy",
     ),
     ("galaxy.sector", "Every star near a point, nearest first"),
@@ -2511,6 +2524,8 @@ mod tests {
     fn every_op_answers() {
         let reqs = [
             r#"{"op":"capabilities"}"#,
+            r#"{"op":"units"}"#,
+            r#"{"op":"batch","requests":[{"op":"units"}]}"#,
             r#"{"op":"constants"}"#,
             r#"{"op":"bodies"}"#,
             r#"{"op":"sr.kinematics","gamma":2}"#,
@@ -2572,7 +2587,49 @@ mod tests {
             let out = handle(r);
             assert!(out.starts_with(r#"{"ok":true"#), "{r} → {out}");
         }
-        assert_eq!(reqs.len(), super::OPS.len());
+        // The list `capabilities` gives and the operations tried here are the same, name for name.
+        let tried: std::collections::BTreeSet<_> = reqs
+            .iter()
+            .map(|r| {
+                let j = super::json::parse(r).unwrap();
+                j.get("op").unwrap().as_str().unwrap().to_string()
+            })
+            .collect();
+        let listed: std::collections::BTreeSet<_> =
+            super::OPS.iter().map(|o| o.0.to_string()).collect();
+        assert_eq!(tried, listed);
+    }
+
+    #[test]
+    fn a_cosmology_with_no_answers_is_refused() {
+        assert!(handle(r#"{"op":"cosmo.curve","h0":-5}"#).contains(r#""kind":"invalid""#));
+        assert!(handle(r#"{"op":"cosmo.curve","z_max":-1}"#).contains(r#""kind":"invalid""#));
+    }
+
+    #[test]
+    fn doppler_needs_a_speed_below_c() {
+        assert!(handle(r#"{"op":"sr.doppler","beta":2,"n":5}"#).contains(r#""kind":"domain""#));
+        assert!(handle(r#"{"op":"sr.doppler","beta":-1,"n":5}"#).contains(r#""kind":"domain""#));
+        assert!(handle(r#"{"op":"sr.doppler","beta":-0.5,"n":5}"#).starts_with(r#"{"ok":true"#));
+    }
+
+    #[test]
+    fn a_twin_who_stays_put_has_no_trip() {
+        assert!(
+            handle(r#"{"op":"sr.twin","beta":0,"distance_ly":4}"#).contains(r#""kind":"domain""#)
+        );
+        assert!(
+            handle(r#"{"op":"sr.twin","beta":-0.8,"distance_ly":4}"#)
+                .contains(r#""kind":"domain""#)
+        );
+    }
+
+    #[test]
+    fn a_bound_orbit_needs_both_turning_points() {
+        let lone = r#"{"op":"geodesic.schwarzschild","r":10,"beta_phi":0.4,"periapsis":20}"#;
+        assert!(handle(lone).contains(r#""kind":"invalid""#));
+        let both = r#"{"op":"geodesic.schwarzschild","r":7,"periapsis":7,"apoapsis":40,"n":20}"#;
+        assert!(handle(both).starts_with(r#"{"ok":true"#));
     }
 
     #[test]

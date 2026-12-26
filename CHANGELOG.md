@@ -2,7 +2,14 @@
 
 ## Unreleased
 
-Small things that didn't do what they said.
+- **Frontiers names the right spacecraft and paper.** The Shapiro delay shown is for a signal between Earth and Cassini, not Mars, and the MESSENGER bound comes from Park et al. 2017. The numbers were already right.
+- **The fall into a black hole starts from rest far away,** not from rest at 30 M. The text now says what the engine computes.
+- **The Hawking guide** no longer points to a button that isn't there.
+- **The engine says no to requests it can't answer.** A Doppler shift at or above c, a twin trip with no speed, a geodesic with one turning point and a cosmology with no valid point used to come back as successes full of gaps. Each now gives an error.
+- **`capabilities` lists the operations that exist:** `galaxy.where` and `units` are in, and `galaxy.density`, which never answered, is out.
+- **The command line** answers every line it is given, even after one that isn't UTF-8, and a broken Unicode escape no longer swallows the character after it.
+
+In the labs, small things that didn't do what they said:
 
 - **The film's sound follows the picture.** A press while it is paused no longer starts the music, going back after the end brings the chapter's music back, and the first chord lands with the picture when the browser holds the sound until you touch the page.
 - **Escape and Enter do the expected thing.** In How we move, Escape closes the open card before it leaves. In Perihelion it pauses the game instead of quitting, and Enter presses the button you have focused.
