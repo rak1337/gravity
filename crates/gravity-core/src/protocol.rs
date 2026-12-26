@@ -1291,9 +1291,18 @@ fn dispatch(j: &Json) -> Res<Json> {
             let m = model_arg(&a)?;
             let n = a.count("n", 200, 1000)?;
             let zmax = a.or("z_max", 20.0)?;
-            let rows: Vec<_> = logspace(1e-3, zmax, n)
-                .filter_map(|z| cosmo::at(m, z).ok())
-                .collect();
+            let mut rows = Vec::with_capacity(n);
+            let mut refused = None;
+            for z in logspace(1e-3, zmax, n) {
+                match cosmo::at(m, z) {
+                    Ok(r) => rows.push(r),
+                    Err(e) => refused = Some(e),
+                }
+            }
+            // Some models stop short of z_max; one that answers nowhere is a bad request.
+            if let (true, Some(e)) = (rows.is_empty(), refused) {
+                return Err(e);
+            }
             Ok(Json::obj()
                 .set("z", arr(rows.iter().map(|r| r.z)))
                 .set("age_gyr", arr(rows.iter().map(|r| r.age_gyr)))
@@ -2586,6 +2595,12 @@ mod tests {
         let listed: std::collections::BTreeSet<_> =
             super::OPS.iter().map(|o| o.0.to_string()).collect();
         assert_eq!(tried, listed);
+    }
+
+    #[test]
+    fn a_cosmology_with_no_answers_is_refused() {
+        assert!(handle(r#"{"op":"cosmo.curve","h0":-5}"#).contains(r#""kind":"invalid""#));
+        assert!(handle(r#"{"op":"cosmo.curve","z_max":-1}"#).contains(r#""kind":"invalid""#));
     }
 
     #[test]
