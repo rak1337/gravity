@@ -327,12 +327,13 @@ fn dispatch(j: &Json) -> Res<Json> {
             let b = a.num("beta")?;
             let n = a.count("n", 181, MAX_POINTS)?;
             let th: Vec<f64> = linspace(0.0, std::f64::consts::PI, n).collect();
+            let doppler = th
+                .iter()
+                .map(|&t| sr::doppler(b, t))
+                .collect::<Result<Vec<_>, _>>()?;
             Ok(Json::obj()
                 .set("theta", arr(th.iter().copied()))
-                .set(
-                    "doppler",
-                    arr(th.iter().map(|&t| sr::doppler(b, t).unwrap_or(f64::NAN))),
-                )
+                .set("doppler", arr(doppler))
                 .set("aberrated", arr(th.iter().map(|&t| sr::aberrate(b, t))))
                 .set(
                     "model",
@@ -2601,6 +2602,13 @@ mod tests {
     fn a_cosmology_with_no_answers_is_refused() {
         assert!(handle(r#"{"op":"cosmo.curve","h0":-5}"#).contains(r#""kind":"invalid""#));
         assert!(handle(r#"{"op":"cosmo.curve","z_max":-1}"#).contains(r#""kind":"invalid""#));
+    }
+
+    #[test]
+    fn doppler_needs_a_speed_below_c() {
+        assert!(handle(r#"{"op":"sr.doppler","beta":2,"n":5}"#).contains(r#""kind":"domain""#));
+        assert!(handle(r#"{"op":"sr.doppler","beta":-1,"n":5}"#).contains(r#""kind":"domain""#));
+        assert!(handle(r#"{"op":"sr.doppler","beta":-0.5,"n":5}"#).starts_with(r#"{"ok":true"#));
     }
 
     #[test]
