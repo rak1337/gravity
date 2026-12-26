@@ -315,11 +315,15 @@ impl P<'_> {
                                 && self.s.get(self.i) == Some(&b'\\')
                                 && self.s.get(self.i + 1) == Some(&b'u')
                             {
+                                let next = self.i;
                                 self.i += 2;
                                 let lo = self.hex4()?;
-                                cp = 0x10000
-                                    + ((cp - 0xD800) << 10)
-                                    + (lo.wrapping_sub(0xDC00) & 0x3FF);
+                                if (0xDC00..0xE000).contains(&lo) {
+                                    cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
+                                } else {
+                                    // Not a pair: the second escape is a character of its own.
+                                    self.i = next;
+                                }
                             }
                             let ch = char::from_u32(cp).unwrap_or('\u{FFFD}');
                             let mut buf = [0u8; 4];
@@ -352,5 +356,13 @@ mod tests {
         assert_eq!(v.get("s").unwrap().as_str().unwrap(), "x\"é😀");
         assert_eq!(parse(&v.to_string()).unwrap(), v);
         assert!(parse(&"[".repeat(100)).is_err());
+    }
+
+    #[test]
+    fn surrogate_escapes() {
+        let s = |src: &str| parse(src).unwrap().as_str().unwrap().to_string();
+        assert_eq!(s(r#""\ud83d\ude00""#), "😀");
+        assert_eq!(s(r#""\ud800\u0041""#), "\u{FFFD}A");
+        assert_eq!(s(r#""\ud800\ud83d\ude00""#), "\u{FFFD}😀");
     }
 }
