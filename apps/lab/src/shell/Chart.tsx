@@ -145,7 +145,9 @@ export function Chart({ series, xLog, yDecades, xLabel, yLabel, points = [], rul
     g.textAlign = 'center'
     g.textBaseline = 'top'
     const nx = Math.max(2, Math.floor(iw / 90))
-    const xt = xLog ? decades(x0, x1, nx).map((e) => 10 ** e) : niceTicks(x0, x1, nx)
+    let xt = xLog ? decades(x0, x1, nx).map((e) => 10 ** e) : niceTicks(x0, x1, nx)
+    // a log axis that holds no power of ten takes plain steps instead
+    if (!xt.length) xt = niceTicks(Math.min(...xs), Math.max(...xs), nx)
     for (const v of xt) {
       const x = Math.round(px(v)) + 0.5
       g.strokeStyle = css(INKS.mid, 0.22)
