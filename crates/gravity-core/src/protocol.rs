@@ -427,6 +427,9 @@ fn dispatch(j: &Json) -> Res<Json> {
             if !(d > 0.0) {
                 return Err(Error::invalid("Distance must be positive"));
             }
+            if !(k.beta > 0.0) {
+                return Err(Error::domain("The travelling twin must move"));
+            }
             let t = 2.0 * d / k.beta;
             let tau = t / k.gamma;
             Ok(Json::obj()
@@ -2609,6 +2612,17 @@ mod tests {
         assert!(handle(r#"{"op":"sr.doppler","beta":2,"n":5}"#).contains(r#""kind":"domain""#));
         assert!(handle(r#"{"op":"sr.doppler","beta":-1,"n":5}"#).contains(r#""kind":"domain""#));
         assert!(handle(r#"{"op":"sr.doppler","beta":-0.5,"n":5}"#).starts_with(r#"{"ok":true"#));
+    }
+
+    #[test]
+    fn a_twin_who_stays_put_has_no_trip() {
+        assert!(
+            handle(r#"{"op":"sr.twin","beta":0,"distance_ly":4}"#).contains(r#""kind":"domain""#)
+        );
+        assert!(
+            handle(r#"{"op":"sr.twin","beta":-0.8,"distance_ly":4}"#)
+                .contains(r#""kind":"domain""#)
+        );
     }
 
     #[test]
