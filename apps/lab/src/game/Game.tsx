@@ -294,7 +294,7 @@ export default function Perihelion({ onLeave }: { onLeave: () => void }) {
         return L.leave()
       }
       if (L.phase !== 'play') {
-        if (e.code === 'Enter' || (e.code === 'Space' && !(e.target as HTMLElement).closest('button'))) {
+        if ((e.code === 'Enter' || e.code === 'Space') && !(e.target as HTMLElement).closest('button')) {
           e.preventDefault()
           start()
         }
