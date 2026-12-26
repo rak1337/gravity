@@ -595,7 +595,8 @@ export default function Sky({ onLeave }: { onLeave: () => void }) {
       const k = keep.current
       const step = (n: number) => {
         const i = k.shown.findIndex((x) => x.id === (s.next?.s?.of ?? s.next?.id ?? k.at?.id))
-        const t = k.shown[(i + n + k.shown.length) % k.shown.length]
+        // From the whole sky, right opens the first picture and left the last.
+        const t = k.shown[((i < 0 && n < 0 ? k.shown.length : i) + n + k.shown.length) % k.shown.length]
         if (t) k.go(t)
       }
       if (e.key === 'Escape') {

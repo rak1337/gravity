@@ -103,7 +103,11 @@ export default function Film({ onLeave }: { onLeave: () => void }) {
 
   const seek = (to: number) => {
     T.current = clamp(to, 0, LENGTH - 0.05)
-    if (phaseRef.current === 'ended') setPhase('playing')
+    if (phaseRef.current === 'ended') {
+      // The end changed the music, so the chapter sets its own mood again.
+      shown.current.chapter = ''
+      setPhase('playing')
+    }
   }
 
   const begin = (at = T.current) => {
@@ -119,7 +123,7 @@ export default function Film({ onLeave }: { onLeave: () => void }) {
     const s = score.current
     if (s) {
       // From the very start, the score's first chord lands as the ship leaves the tunnel.
-      void s.start(chapterAt(at).mood, at < 1 ? ARRIVAL - at : undefined)
+      void s.start(chapterAt(at).mood, at < 1 ? () => ARRIVAL - T.current : undefined)
       s.setMood(chapterAt(at).mood, 0.5)
       s.setVolume(muted ? 0 : 0.8)
     }
@@ -249,7 +253,7 @@ export default function Film({ onLeave }: { onLeave: () => void }) {
       className={`film is-${phase}${noGL ? ' no-gl' : ''}`}
       data-paused={paused || undefined}
       // Opened from a link with no click behind it, the browser holds the sound back until the first touch.
-      onPointerDown={() => void score.current?.resume()}
+      onPointerDown={() => void (paused || score.current?.resume())}
     >
       <canvas ref={sky} className="film-sky" aria-hidden />
       <canvas ref={ink} className="film-ink" aria-hidden />

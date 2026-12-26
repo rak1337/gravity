@@ -9,6 +9,16 @@
 - **`capabilities` lists the operations that exist:** `galaxy.where` and `units` are in, and `galaxy.density`, which never answered, is out.
 - **The command line** answers every line it is given, even after one that isn't UTF-8, and a broken Unicode escape no longer swallows the character after it.
 
+In the labs, small things that didn't do what they said:
+
+- **The film's sound follows the picture.** A press while it is paused no longer starts the music, going back after the end brings the chapter's music back, and the first chord lands with the picture when the browser holds the sound until you touch the page.
+- **Escape and Enter do the expected thing.** In How we move, Escape closes the open card before it leaves. In Perihelion it pauses the game instead of quitting, and Enter presses the button you have focused.
+- **Workbench:** editing a preset waits for Run, and a logarithmic axis within one decade has numbers.
+- **Event horizon:** Fall again always starts from the top, and the falling beacon plays when you press play with reduced motion on.
+- **Space:** Left from the whole sky opens the last picture, not the one before it.
+- **Speed:** the rapidity bar stays on its scale for two speeds close to c.
+- **Earth & GPS and the map:** the trip table is compact again, so more of it fits a phone, and the notes under the worlds no longer run off a phone's screen.
+
 ## 0.3.2 (2026-12-21)
 
 Faster to load and smoother on phones, tablets and older laptops.

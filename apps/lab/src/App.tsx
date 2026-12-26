@@ -208,7 +208,8 @@ export function App() {
         setGuide((g) => !g)
       } else if (e.key === 'Escape') {
         if (document.querySelector('.gx-guide[data-open="true"]')) setGuide(false)
-        else if (routeRef.current !== 'home' && routeRef.current !== 'space') go('home', innerWidth / 2, innerHeight / 2)
+        // Space, How we move and Perihelion use Escape themselves, and leave when they are done with it.
+        else if (!['home', 'space', 'move', 'fly'].includes(routeRef.current)) go('home', innerWidth / 2, innerHeight / 2)
       }
     }
     addEventListener('keydown', key)

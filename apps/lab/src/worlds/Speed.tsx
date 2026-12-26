@@ -520,7 +520,8 @@ function Addition({ R, ru, rv, u, v }: { R: ResultOf<'sr.compose'> | null; ru: n
     const x1 = W - 40
     const L = (x1 - x0) / 2
     const vx = (b: number) => x0 + Math.min(2, b) * L
-    const phiMax = 5
+    // Five fits most pairs; two speeds close to c need more room.
+    const phiMax = Math.max(5, S.ru + S.rv)
     const px = (f: number) => x0 + (f / phiMax) * (x1 - x0)
     const yV = H * 0.34
     const yP = H * 0.72

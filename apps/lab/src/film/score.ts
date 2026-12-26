@@ -597,15 +597,20 @@ export class Score {
     }
   }
 
-  /** Starts the score. With `introIn`, it plays the opening first, and the music arrives `introIn` seconds from now. */
-  async start(mood = this.mood, introIn?: number) {
+  /** Starts the score. With `introIn`, it plays the opening first, and the music arrives `introIn()` seconds from then.
+   *  The browser may hold the sound until a first touch, so the time left is asked for once it plays. */
+  async start(mood = this.mood, introIn?: () => number) {
     if (this.started) return
     this.started = true
+    this.mood = mood
     await this.ctx.resume().catch(() => {})
     this.next = this.ctx.currentTime + 0.1
-    if (introIn !== undefined) this.intro(introIn, mood)
-    else this.setMood(mood, 0.2)
-    this.out.gain.setTargetAtTime(this.volume, this.ctx.currentTime, introIn === undefined ? 1.2 : 0.05)
+    const left = introIn?.() ?? 0
+    // The opening needs three seconds to build; with less, go straight to the music of the moment.
+    const opens = left >= 3
+    if (opens) this.intro(left, this.mood)
+    else this.setMood(this.mood, 0.2)
+    this.out.gain.setTargetAtTime(this.volume, this.ctx.currentTime, opens ? 0.05 : 1.2)
     this.timer = window.setInterval(this.schedule, 80)
     this.schedule()
   }

@@ -227,7 +227,7 @@ function Fall({ massId, setMassId }: { massId: MassId; setMassId: (m: MassId) =>
           playing={running}
           label={running ? 'Pause the fall' : zone === 'end' ? 'Fall again' : 'Fall'}
           onClick={() => {
-            if (!running && cam.current.u >= 1) cam.current.u = 0
+            if (!running && zone === 'end') cam.current.u = 0
             setRunning((v) => !v)
           }}
         />
@@ -955,7 +955,6 @@ function Outside({ massId, setMassId }: { massId: MassId; setMassId: (m: MassId)
   const B = beacon.data
   const [frac, setFrac] = useState(0)
   const [playing, setPlaying] = useState(false)
-  const still = reducedMotion()
   const tEnd = B ? num(B.t_g_1em3) * 1.15 : 1
   useFrame(
     (_t, dt) => {
@@ -968,7 +967,7 @@ function Outside({ massId, setMassId }: { massId: MassId; setMassId: (m: MassId)
         return n
       })
     },
-    playing && !still,
+    playing,
   )
   const curve = useMemo(() => {
     if (!B) return null
