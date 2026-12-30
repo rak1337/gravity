@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2026-12-30)
 
 - **Frontiers names the right spacecraft and paper.** The Shapiro delay shown is for a signal between Earth and Cassini, not Mars, and the MESSENGER bound comes from Park et al. 2017. The numbers were already right.
 - **The fall into a black hole starts from rest far away,** not from rest at 30 M. The text now says what the engine computes.
