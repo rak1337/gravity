@@ -10,7 +10,7 @@ import { fit, reducedMotion, useEngine, useFrame, useLatest, usePersist, useSize
 import { Tex } from '../lib/ui.tsx'
 import { lerp, niceStep, sample, type Rocket } from '../labs/journey/track.ts'
 import { Chart } from '../shell/Chart.tsx'
-import { INKS } from '../shell/inks.ts'
+import { INKS, label } from '../shell/inks.ts'
 import { PRINT, inkHalo, inkOrb } from '../lib/ink2d.ts'
 import { Chip, Evidence, Guide, Line, Modes, Now, Play, Problem, Slider, Stage, Tools } from '../shell/kit.tsx'
 
@@ -230,14 +230,6 @@ export default function Journey() {
 /** A glow in stepped rings of ink, the way the prints draw light. */
 function glow(g: CanvasRenderingContext2D, x: number, y: number, rad: number, c: Rgb, a: number) {
   inkHalo(g, x, y, 0, rad, c, a * 0.9, rad > 20 ? 5 : 3)
-}
-
-function label(g: CanvasRenderingContext2D, text: string, x: number, y: number, ink: Rgb = INKS.mid, a = 0.85) {
-  g.lineWidth = 4
-  g.strokeStyle = 'rgba(0,0,0,0.85)'
-  g.strokeText(text, x, y)
-  g.fillStyle = css(ink, a)
-  g.fillText(text, x, y)
 }
 
 // ── the voyage ──

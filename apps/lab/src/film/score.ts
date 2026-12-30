@@ -333,6 +333,14 @@ export class Score {
     return s
   }
 
+  /** Plays `p` through `to`, with a share of it into the echo. */
+  private send(p: AudioNode, to: AudioNode, echo: number) {
+    p.connect(to)
+    const s = this.ctx.createGain()
+    s.gain.value = echo
+    p.connect(s).connect(this.echo)
+  }
+
   /** A warm combo organ: a hollow square, a soft saw an octave down and a sine, with its own vibrato. */
   private organ(at: number, notes: number[], len: number, peak = 0.014, out: AudioNode = this.bus.organ, attack = 0.18) {
     const end = at + len + 3
@@ -380,10 +388,7 @@ export class Score {
     this.osc('sawtooth', f0, at, at + len, 7).connect(sw).connect(f)
     f.connect(g)
     const p = this.pan(g, pan)
-    p.connect(this.bus.arp)
-    const s = this.ctx.createGain()
-    s.gain.value = 0.55
-    p.connect(s).connect(this.echo)
+    this.send(p, this.bus.arp, 0.55)
   }
 
   /** The lead: a singing slide tone that glides in from its last note, its vibrato blooming as it holds. */
@@ -426,10 +431,7 @@ export class Score {
     g.gain.setTargetAtTime(0, at + len - 0.02, 0.28)
     f.connect(g)
     const p = this.pan(g, 0.08)
-    p.connect(this.bus.lead)
-    const s = this.ctx.createGain()
-    s.gain.value = 0.45
-    p.connect(s).connect(this.echo)
+    this.send(p, this.bus.lead, 0.45)
   }
 
   private bassNote(at: number, semi: number, len: number, v = 1) {
@@ -462,10 +464,7 @@ export class Score {
     m.connect(idx).connect(car.frequency)
     car.connect(g)
     const p = this.pan(g, Math.sin(semi * 1.7) * 0.4)
-    p.connect(out)
-    const s = this.ctx.createGain()
-    s.gain.value = 0.6
-    p.connect(s).connect(this.echo)
+    this.send(p, out, 0.6)
   }
 
   /** A soft drum machine: a round kick, a roomy snare, quiet hats. */
@@ -717,10 +716,7 @@ export class Score {
     g.gain.setTargetAtTime(0, at + 0.004, 0.22)
     car.connect(g)
     const p = this.pan(g, pan)
-    p.connect(this.fx)
-    const s = this.ctx.createGain()
-    s.gain.value = 0.5
-    p.connect(s).connect(this.echo)
+    this.send(p, this.fx, 0.5)
   }
 
   /** Something heavy settling: a soft low bloom with a breath of air on top. */

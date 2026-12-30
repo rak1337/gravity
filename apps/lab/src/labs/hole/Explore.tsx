@@ -7,6 +7,7 @@ import { duration, sci } from '../../lib/format.ts'
 import './explore.css'
 import type { ResultOf } from '@gravity/engine'
 import { dprCap } from '../../lib/quality.ts'
+import { lerp as interp } from '../journey/track.ts'
 
 type Fall = ResultOf<'kerr.infall'>
 
@@ -28,16 +29,6 @@ const SHOTS: Shot[] = [
   { name: 'From the pole', spin: 0.9, theta: 12, r: 24, fov: 44, doppler: true },
   { name: 'Skimming the photon ring', spin: 0.99, theta: 80, r: 5.2, fov: 90, doppler: true },
 ]
-
-function interp(xs: number[], ys: number[], x: number) {
-  if (x <= xs[0]!) return ys[0]!
-  const n = xs.length - 1
-  if (x >= xs[n]!) return ys[n]!
-  let lo = 0, hi = n
-  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (xs[m]! <= x) lo = m; else hi = m }
-  const u = (x - xs[lo]!) / (xs[hi]! - xs[lo]!)
-  return ys[lo]! + u * (ys[hi]! - ys[lo]!)
-}
 
 const R_OUT = 26
 

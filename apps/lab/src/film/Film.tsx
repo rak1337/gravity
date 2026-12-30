@@ -290,55 +290,53 @@ export default function Film({ onLeave }: { onLeave: () => void }) {
         </div>
       )}
 
-      {(
-        <div className="film-thread">
-          <button type="button" className="film-icon" onClick={() => phase === 'playing' && setPaused((p) => !p)} aria-label={paused ? 'Play' : 'Pause'} title={paused ? 'Play  Space' : 'Pause  Space'}>
-            {paused ? <PlayIcon /> : <PauseIcon />}
-          </button>
-          <div
-            ref={track}
-            className="film-track"
-            role="slider"
-            aria-label="Position"
-            aria-valuemin={0}
-            aria-valuemax={Math.round(LENGTH)}
-            aria-valuenow={Math.round(T.current)}
-            aria-valuetext={current.title}
-            tabIndex={0}
-            onPointerDown={(e) => {
-              e.currentTarget.setPointerCapture(e.pointerId)
-              scrub(e)
-            }}
-            onPointerMove={(e) => {
-              if (e.currentTarget.hasPointerCapture(e.pointerId)) scrub(e)
-            }}
-          >
-            <div className="film-rail">
-              <div ref={fillEl} className="film-fill" />
-            </div>
-            {CHAPTERS.map((ch) => (
-              <button
-                type="button"
-                key={ch.id}
-                className="film-mark"
-                style={{ left: `${(ch.start / LENGTH) * 100}%` }}
-                aria-current={ch.id === chapter || undefined}
-                aria-label={ch.title}
-                title={ch.title}
-                tabIndex={-1}
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={() => seek(ch.start + 0.01)}
-              />
-            ))}
+      <div className="film-thread">
+        <button type="button" className="film-icon" onClick={() => phase === 'playing' && setPaused((p) => !p)} aria-label={paused ? 'Play' : 'Pause'} title={paused ? 'Play  Space' : 'Pause  Space'}>
+          {paused ? <PlayIcon /> : <PauseIcon />}
+        </button>
+        <div
+          ref={track}
+          className="film-track"
+          role="slider"
+          aria-label="Position"
+          aria-valuemin={0}
+          aria-valuemax={Math.round(LENGTH)}
+          aria-valuenow={Math.round(T.current)}
+          aria-valuetext={current.title}
+          tabIndex={0}
+          onPointerDown={(e) => {
+            e.currentTarget.setPointerCapture(e.pointerId)
+            scrub(e)
+          }}
+          onPointerMove={(e) => {
+            if (e.currentTarget.hasPointerCapture(e.pointerId)) scrub(e)
+          }}
+        >
+          <div className="film-rail">
+            <div ref={fillEl} className="film-fill" />
           </div>
-          <button type="button" className="film-icon" onClick={() => setMuted((m) => !m)} aria-label={muted ? 'Sound on' : 'Sound off'} aria-pressed={muted} title="Sound  M">
-            {muted ? <MuteIcon /> : <SoundIcon />}
-          </button>
-          <button type="button" className="film-icon" onClick={leave} aria-label="Leave" title="Leave  Esc">
-            <CloseIcon />
-          </button>
+          {CHAPTERS.map((ch) => (
+            <button
+              type="button"
+              key={ch.id}
+              className="film-mark"
+              style={{ left: `${(ch.start / LENGTH) * 100}%` }}
+              aria-current={ch.id === chapter || undefined}
+              aria-label={ch.title}
+              title={ch.title}
+              tabIndex={-1}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => seek(ch.start + 0.01)}
+            />
+          ))}
         </div>
-      )}
+        <button type="button" className="film-icon" onClick={() => setMuted((m) => !m)} aria-label={muted ? 'Sound on' : 'Sound off'} aria-pressed={muted} title="Sound  M">
+          {muted ? <MuteIcon /> : <SoundIcon />}
+        </button>
+        <button type="button" className="film-icon" onClick={leave} aria-label="Leave" title="Leave  Esc">
+          <CloseIcon />
+        </button>
+      </div>
     </div>
   )
 }

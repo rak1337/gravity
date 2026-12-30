@@ -6,20 +6,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { REST, Voyage, type Scene } from '../film/voyage.ts'
 import { dprCap } from '../lib/quality.ts'
+import { rng } from '../lib/sky.ts'
 
 type Layer = { img: HTMLCanvasElement; depth: number }
-
-/** A small seeded generator, so the sky is the same on every visit. */
-function rng(seed: number) {
-  let s = seed >>> 0
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0
-    let t = s
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
 
 // Star colours by temperature, hot blue-white to cool orange.
 const TINTS = ['#ccf4ec', '#e8eeff', '#fff8ee', '#ffe9c8', '#ffd2a1']

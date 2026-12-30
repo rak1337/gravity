@@ -68,6 +68,14 @@ const GAME: readonly [number, number] = [-0.88, 0.94]
 /** How we move, the zoom from the turning Earth to the expansion, up toward the top right. */
 const MOVE: readonly [number, number] = [0.46, -0.84]
 
+/** The full-window views on the map, in the order of their nodes after the labs; `delay` is when each fades in, seconds. */
+const OUTINGS = [
+  { id: 'space', name: 'Space', label: 'Space: the whole sky in photographs, to zoom into without end', r: 40, delay: 0.2, draw: galaxy },
+  { id: 'film', name: 'The film', label: 'The film: about five and a half minutes through the ideas behind the labs, scored and narrated', r: 32, delay: 0.5, draw: reel },
+  { id: 'fly', name: 'Play Perihelion', label: 'Perihelion: a game. Steer a comet round planets, suns and black holes and let their pull fling you on.', r: 32, delay: 0.8, draw: comet },
+  { id: 'move', name: 'How we move', label: 'How we move: one zoom from you on the turning Earth out to the expanding universe, in one to four dimensions', r: 32, delay: 1.1, draw: helix },
+] as const
+
 interface Placed {
   x: number
   y: number
@@ -281,44 +289,16 @@ export function Index({ onEnter }: { onEnter: (id: string, x: number, y: number)
       moon(true)
     })
 
-    const ri = WORLDS.length + 1
-    const rn = nodes[ri]
-    if (rn) {
-      const [rx, ry] = live(ri, t)
-      const re = nodesRef.current[ri]
-      if (re) re.style.transform = `translate(${rx}px, ${ry}px)`
-      const appear = Math.max(0, Math.min(1, (age - 0.5) / 1.1))
-      if (appear > 0) reel(g, rx, ry, rn.r * (0.6 + 0.4 * (1 - (1 - appear) ** 3)) * (hover === ri ? 1.08 : 1), still ? 1.3 : t, appear, hover === ri)
-    }
-
-    const fi = WORLDS.length
-    const fn = nodes[fi]
-    if (fn) {
-      const [fx, fy] = live(fi, t)
-      const fe = nodesRef.current[fi]
-      if (fe) fe.style.transform = `translate(${fx}px, ${fy}px)`
-      const appear = Math.max(0, Math.min(1, (age - 0.2) / 1.1))
-      if (appear > 0) galaxy(g, fx, fy, fn.r * (0.6 + 0.4 * (1 - (1 - appear) ** 3)) * (hover === fi ? 1.08 : 1), still ? 1.3 : t, appear, hover === fi)
-    }
-
-    const gi = WORLDS.length + 2
-    const gn = nodes[gi]
-    if (gn) {
-      const [gx, gy] = live(gi, t)
-      const ge = nodesRef.current[gi]
-      if (ge) ge.style.transform = `translate(${gx}px, ${gy}px)`
-      const appear = Math.max(0, Math.min(1, (age - 0.8) / 1.1))
-      if (appear > 0) comet(g, gx, gy, gn.r * (0.6 + 0.4 * (1 - (1 - appear) ** 3)) * (hover === gi ? 1.08 : 1), still ? 1.3 : t, appear, hover === gi)
-    }
-
-    const mi = WORLDS.length + 3
-    const mn = nodes[mi]
-    if (mn) {
-      const [mx, my] = live(mi, t)
-      const me = nodesRef.current[mi]
-      if (me) me.style.transform = `translate(${mx}px, ${my}px)`
-      const appear = Math.max(0, Math.min(1, (age - 1.1) / 1.1))
-      if (appear > 0) helix(g, mx, my, mn.r * (0.6 + 0.4 * (1 - (1 - appear) ** 3)) * (hover === mi ? 1.08 : 1), still ? 1.3 : t, appear, hover === mi)
+    for (const o of [1, 0, 2, 3]) {
+      const { draw, delay } = OUTINGS[o]!
+      const i = WORLDS.length + o
+      const n = nodes[i]
+      if (!n) continue
+      const [x, y] = live(i, t)
+      const el = nodesRef.current[i]
+      if (el) el.style.transform = `translate(${x}px, ${y}px)`
+      const appear = Math.max(0, Math.min(1, (age - delay) / 1.1))
+      if (appear > 0) draw(g, x, y, n.r * (0.6 + 0.4 * (1 - (1 - appear) ** 3)) * (hover === i ? 1.08 : 1), still ? 1.3 : t, appear, hover === i)
     }
   }, size.w > 0)
 
@@ -373,70 +353,28 @@ export function Index({ onEnter }: { onEnter: (id: string, x: number, y: number)
             <span className="gx-node-blurb">{w.blurb}</span>
           </button>
         ))}
-        <a
-          href="#/space"
-          onClick={(e) => through(e, 'space')}
-          ref={(el) => {
-            nodesRef.current[WORLDS.length] = el
-          }}
-          className="gx-node gx-node-film"
-          aria-label="Space: the whole sky in photographs, to zoom into without end"
-          style={{ '--r': `${nodes[WORLDS.length]?.r ?? 40}px`, '--i': 0 } as React.CSSProperties}
-          onPointerEnter={() => setHover(WORLDS.length)}
-          onPointerLeave={() => setHover(null)}
-          onFocus={() => setHover(WORLDS.length)}
-          onBlur={() => setHover(null)}
-        >
-          <span className="gx-node-name">Space</span>
-        </a>
-        <a
-          href="#/film"
-          onClick={(e) => through(e, 'film')}
-          ref={(el) => {
-            nodesRef.current[WORLDS.length + 1] = el
-          }}
-          className="gx-node gx-node-film"
-          aria-label="The film: about five and a half minutes through the ideas behind the labs, scored and narrated"
-          style={{ '--r': `${nodes[WORLDS.length + 1]?.r ?? 32}px`, '--i': 1 } as React.CSSProperties}
-          onPointerEnter={() => setHover(WORLDS.length + 1)}
-          onPointerLeave={() => setHover(null)}
-          onFocus={() => setHover(WORLDS.length + 1)}
-          onBlur={() => setHover(null)}
-        >
-          <span className="gx-node-name">The film</span>
-        </a>
-        <a
-          href="#/fly"
-          onClick={(e) => through(e, 'fly')}
-          ref={(el) => {
-            nodesRef.current[WORLDS.length + 2] = el
-          }}
-          className="gx-node gx-node-film"
-          aria-label="Perihelion: a game. Steer a comet round planets, suns and black holes and let their pull fling you on."
-          style={{ '--r': `${nodes[WORLDS.length + 2]?.r ?? 32}px`, '--i': 2 } as React.CSSProperties}
-          onPointerEnter={() => setHover(WORLDS.length + 2)}
-          onPointerLeave={() => setHover(null)}
-          onFocus={() => setHover(WORLDS.length + 2)}
-          onBlur={() => setHover(null)}
-        >
-          <span className="gx-node-name">Play Perihelion</span>
-        </a>
-        <a
-          href="#/move"
-          onClick={(e) => through(e, 'move')}
-          ref={(el) => {
-            nodesRef.current[WORLDS.length + 3] = el
-          }}
-          className="gx-node gx-node-film"
-          aria-label="How we move: one zoom from you on the turning Earth out to the expanding universe, in one to four dimensions"
-          style={{ '--r': `${nodes[WORLDS.length + 3]?.r ?? 32}px`, '--i': 3 } as React.CSSProperties}
-          onPointerEnter={() => setHover(WORLDS.length + 3)}
-          onPointerLeave={() => setHover(null)}
-          onFocus={() => setHover(WORLDS.length + 3)}
-          onBlur={() => setHover(null)}
-        >
-          <span className="gx-node-name">How we move</span>
-        </a>
+        {OUTINGS.map((v, o) => {
+          const i = WORLDS.length + o
+          return (
+            <a
+              key={v.id}
+              href={`#/${v.id}`}
+              onClick={(e) => through(e, v.id)}
+              ref={(el) => {
+                nodesRef.current[i] = el
+              }}
+              className="gx-node gx-node-film"
+              aria-label={v.label}
+              style={{ '--r': `${nodes[i]?.r ?? v.r}px`, '--i': o } as React.CSSProperties}
+              onPointerEnter={() => setHover(i)}
+              onPointerLeave={() => setHover(null)}
+              onFocus={() => setHover(i)}
+              onBlur={() => setHover(null)}
+            >
+              <span className="gx-node-name">{v.name}</span>
+            </a>
+          )
+        })}
       </nav>
       <button type="button" className="gx-index-pick" onClick={wander}>
         {seen.size ? 'Take me somewhere new' : 'Take me somewhere'}

@@ -272,8 +272,6 @@ function LightClocks({ K, running }: { K: K | null; running: boolean }) {
     g.textAlign = 'left'
     g.textBaseline = 'alphabetic'
 
-    // Lane captions, quiet.
-
     // Beacons of space: a lattice that streams left at the ship's speed in the lower lane.
     const gap = 46
     const off = ((S.x % gap) + gap) % gap
