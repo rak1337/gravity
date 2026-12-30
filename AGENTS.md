@@ -18,26 +18,6 @@
   Before handing off: `npm run check`.
 - No AI attribution in commits, PRs, tags or release notes.
 
-## Skills
-
-Selected with skill-hub from agent-skills on 2026-11-18 for the visual design overhaul. Re-run
-skill-hub when the work changes.
-
-| Skill | Why it is here |
-| --- | --- |
-| frontend-design | The overhaul needs a real point of view for a space theme, not a component-kit default. |
-| web-design-guidelines | Accessibility, keyboard and responsive checks across ten labs, the map and the film. |
-| react-best-practices | React 19 labs with workers, effects and animation loops. |
-| performance-optimization | Per-frame canvas and WebGL drawing must stay fast through the restyle. |
-| react-view-transitions | Moving between the map, the labs and the film should animate natively. |
-| review-animations | A strict pass on every new transition before it merges. |
-
-emil-design-eng is installed globally, so it is not repeated here. api-and-interface-design is left
-out for this phase because the protocol is not changing.
-
-Plugins to install: none.
-Missing setup: none.
-
 ## Merging and CI
 
 - Merge only when every check on the pull request's latest commit has finished and passed. A check that is already red
