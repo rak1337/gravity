@@ -4,18 +4,18 @@ version = 4
 
 [[package]]
 name = "gravity-cli"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "gravity-core",
 ]
 
 [[package]]
 name = "gravity-core"
-version = "0.4.0"
+version = "0.4.1"
 
 [[package]]
 name = "gravity-wasm"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "gravity-core",
 ]
