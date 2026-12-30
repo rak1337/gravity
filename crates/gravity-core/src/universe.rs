@@ -13,7 +13,7 @@
 //! voids. No procedural galaxy is drawn inside the Local Group, where the real ones are.
 
 use crate::error::{Error, Res};
-use crate::galaxy::{self, Draw, MILKY_WAY, Model, mix};
+use crate::galaxy::{self, Draw, MILKY_WAY, Model, dist2, mix};
 use crate::landmarks;
 use crate::motion::EQ_TO_GAL;
 
@@ -63,7 +63,7 @@ pub struct Galaxy {
 }
 
 /// Unit vector towards (ra, dec), equatorial.
-fn sky(ra_deg: f64, dec_deg: f64) -> [f64; 3] {
+pub(crate) fn sky(ra_deg: f64, dec_deg: f64) -> [f64; 3] {
     let (sa, ca) = ra_deg.to_radians().sin_cos();
     let (sd, cd) = dec_deg.to_radians().sin_cos();
     [cd * ca, cd * sa, sd]
@@ -76,7 +76,7 @@ fn to_model(q: [f64; 3]) -> [f64; 3] {
     [-g[0], -g[1], g[2]]
 }
 
-fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+pub(crate) fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     [
         a[1] * b[2] - a[2] * b[1],
         a[2] * b[0] - a[0] * b[2],
@@ -84,11 +84,11 @@ fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     ]
 }
 
-fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
+pub(crate) fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
-fn unit(a: [f64; 3]) -> [f64; 3] {
+pub(crate) fn unit(a: [f64; 3]) -> [f64; 3] {
     let l = dot(a, a).sqrt();
     [a[0] / l, a[1] / l, a[2] / l]
 }
@@ -419,16 +419,12 @@ fn drawn(c: Cell, k: i64) -> Option<Galaxy> {
     })
 }
 
-fn d2(a: [f64; 3], b: [f64; 3]) -> f64 {
-    (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)
-}
-
 /// Every galaxy within `radius` ly of `at`, nearest first, at most `max`.
 pub fn near(at: [f64; 3], radius: f64, max: usize) -> (Vec<Galaxy>, bool) {
     let r2 = radius * radius;
     let mut out: Vec<Galaxy> = fixed()
         .into_iter()
-        .filter(|g| d2(g.pos, at) <= r2)
+        .filter(|g| dist2(g.pos, at) <= r2)
         .collect();
     let lo = |i: usize| cell_of(at[i] - radius);
     let hi = |i: usize| cell_of(at[i] + radius);
@@ -436,14 +432,14 @@ pub fn near(at: [f64; 3], radius: f64, max: usize) -> (Vec<Galaxy>, bool) {
         for cy in lo(1)..=hi(1) {
             for cz in lo(2)..=hi(2) {
                 for k in 0..count((cx, cy, cz)) as i64 {
-                    if let Some(g) = drawn((cx, cy, cz), k).filter(|g| d2(g.pos, at) <= r2) {
+                    if let Some(g) = drawn((cx, cy, cz), k).filter(|g| dist2(g.pos, at) <= r2) {
                         out.push(g);
                     }
                 }
             }
         }
     }
-    out.sort_by(|a, b| d2(a.pos, at).total_cmp(&d2(b.pos, at)));
+    out.sort_by(|a, b| dist2(a.pos, at).total_cmp(&dist2(b.pos, at)));
     let cut = out.len() > max;
     out.truncate(max);
     (out, cut)
@@ -527,7 +523,7 @@ mod tests {
     fn real_galaxies_sit_where_they_are_seen() {
         let sun = landmarks::sun(&MILKY_WAY);
         let m31 = find("m31").unwrap();
-        let d = d2(m31.pos, sun).sqrt();
+        let d = dist2(m31.pos, sun).sqrt();
         assert!((d / 2.54e6 - 1.0).abs() < 1e-9);
         // Andromeda is seen at 77° from face-on: its normal makes that angle with the sight line.
         let los = unit([0, 1, 2].map(|k| m31.pos[k] - sun[k]));

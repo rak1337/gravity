@@ -38,18 +38,6 @@ pub fn circular_local_beta(rs: f64, r: f64) -> f64 {
     (rs / (2.0 * (r - rs))).sqrt()
 }
 
-/// Gravitational redshift z of light climbing from r_emit to r_obs (both static).
-pub fn redshift(rs: f64, r_emit: f64, r_obs: f64) -> Res<f64> {
-    let a = static_rate(rs, r_emit)?;
-    let b = if r_obs.is_infinite() {
-        Rate::ONE
-    } else {
-        static_rate(rs, r_obs)?
-    };
-    // 1 + z = rate_obs / rate_emit
-    Ok(b.over(a).0.exp_m1())
-}
-
 /// One contribution to the weak-field budget, as a dimensionless term in ln(dτ/dt).
 #[derive(Clone, Debug)]
 pub struct Term {
@@ -136,7 +124,9 @@ mod tests {
     fn sirius_b_redshift() {
         // Sirius B gravitational redshift ≈ 80 km/s (Joyce et al. 2018: 80.65 ± 0.77).
         let b = bodies::find("sirius-b").unwrap();
-        let z = redshift(b.schwarzschild_radius(), b.radius, f64::INFINITY).unwrap();
+        let rate = static_rate(b.schwarzschild_radius(), b.radius).unwrap();
+        // 1 + z = 1 / rate for an observer far away.
+        let z = (-rate.0).exp_m1();
         let v = z * crate::consts::C / 1e3;
         assert!((v - 80.0).abs() < 3.0, "{v}");
     }

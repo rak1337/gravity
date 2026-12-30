@@ -57,7 +57,6 @@ pub struct Ray {
     pub lambda_horizon: Option<f64>,
     /// Total angle swept around the hole, in turns.
     pub turns: f64,
-    pub steps: usize,
     pub max_constraint_error: f64,
 }
 
@@ -363,7 +362,6 @@ pub fn trace(s: Spin, body: Body, l: &Launch, lim: &Limits) -> Res<Ray> {
         horizon_index: None,
         lambda_horizon: None,
         turns: (all.last().unwrap().1[2] - ph0).abs() / std::f64::consts::TAU,
-        steps,
         max_constraint_error: maxerr,
     };
     for (k, &i) in idx.iter().enumerate() {
