@@ -9,7 +9,7 @@
 //!
 //! Orbits use the Keplerian 1PN model including the periodic eccentricity term.
 
-use crate::consts::{C, C2, EARTH_F, EARTH_J2, GM_EARTH, L_G, OMEGA_EARTH, R_EARTH_EQ, W0};
+use crate::consts::{C2, EARTH_F, EARTH_J2, GM_EARTH, L_G, OMEGA_EARTH, R_EARTH_EQ, W0};
 use crate::error::{Error, Res};
 use crate::num::Rate;
 
@@ -212,12 +212,6 @@ pub fn trip(legs: &[Leg], home_lat: f64, home_h: f64) -> Res<Trip> {
         motion: mot,
         legs: out,
     })
-}
-
-/// Sagnac correction for a light signal sent around the rotating Earth (s): 2ωA/c², where A
-/// is the equatorial-plane projection of the area swept. Exposed for completeness.
-pub fn sagnac(area_equatorial: f64) -> f64 {
-    2.0 * OMEGA_EARTH * area_equatorial / (C * C)
 }
 
 #[cfg(test)]

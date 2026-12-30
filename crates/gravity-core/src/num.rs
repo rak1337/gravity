@@ -14,9 +14,6 @@ impl Rate {
     pub fn sqrt_one_minus(x: f64) -> Rate {
         Rate(0.5 * (-x).ln_1p())
     }
-    pub fn from_value(v: f64) -> Rate {
-        Rate(v.ln())
-    }
     pub fn value(self) -> f64 {
         self.0.exp()
     }
@@ -29,10 +26,6 @@ impl Rate {
     }
     pub fn over(self, o: Rate) -> Rate {
         Rate(self.0 - o.0)
-    }
-    /// Seconds lost per day relative to the reference.
-    pub fn lost_per_day(self) -> f64 {
-        self.offset() * crate::consts::DAY
     }
 }
 

@@ -10,6 +10,7 @@
 
 use crate::consts::{AU, C, C2, DAY, G, GM_SUN, YEAR};
 use crate::error::{Error, Res};
+use crate::galaxy::R_SUN;
 use crate::num::{brent, gauss_panels, linspace, logspace};
 use crate::sr::Kin;
 use std::f64::consts::PI;
@@ -20,8 +21,6 @@ pub const HBAR: f64 = 1.054_571_817e-34;
 pub const K_B: f64 = 1.380_649e-23;
 /// CMB temperature today, K (Fixsen 2009).
 pub const T_CMB: f64 = 2.7255;
-/// Nominal solar radius, m (IAU 2015).
-pub const R_SUN: f64 = 6.957e8;
 /// Age of the universe, s (Planck 2018).
 pub const AGE_UNIVERSE: f64 = 13.787e9 * YEAR;
 const ARCSEC: f64 = 180.0 / PI * 3600.0;

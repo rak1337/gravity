@@ -122,6 +122,14 @@ fn body_arg(a: &Args) -> Res<(f64, f64, &'static str)> {
     Ok((m * consts::GM_SUN, a.or("radius_m", 0.0)?, "Custom mass"))
 }
 
+fn mass_solar(a: &Args, default: f64) -> Res<f64> {
+    let m = a.or("mass_solar", default)?;
+    if !(m > 0.0) {
+        return Err(Error::domain("`mass_solar` must be positive"));
+    }
+    Ok(m)
+}
+
 fn kin_arg(a: &Args) -> Res<sr::Kin> {
     if let Some(b) = a.opt("beta")? {
         return sr::Kin::from_beta(b);
@@ -267,7 +275,6 @@ fn dispatch(j: &Json) -> Res<Json> {
                 .collect(),
         )),
 
-        // ── Special relativity ──
         "sr.kinematics" => {
             let k = kin_arg(&a)?;
             let mass = a.or("rest_energy_ev", 0.0)?;
@@ -449,7 +456,6 @@ fn dispatch(j: &Json) -> Res<Json> {
                 .build())
         }
 
-        // ── Gravity: single body ──
         "clock.rate" => {
             let (gm, radius, name) = body_arg(&a)?;
             let rs = 2.0 * gm / consts::C2;
@@ -487,10 +493,8 @@ fn dispatch(j: &Json) -> Res<Json> {
                 }
             };
             let grav = gr::static_rate(rs, r)?;
-            let (weak, _) = {
-                let u = gm / (r * consts::C2);
-                (Rate(-u - 0.5 * beta * beta), ())
-            };
+            let u = gm / (r * consts::C2);
+            let weak = Rate(-u - 0.5 * beta * beta);
             Ok(with(
                 rate_json(rate),
                 Json::obj()
@@ -593,7 +597,6 @@ fn dispatch(j: &Json) -> Res<Json> {
             ))
         }
 
-        // ── Earth ──
         "earth.clock" => {
             let lat = a.or("lat_deg", 0.0)?.to_radians();
             let c = earth::surface_clock(
@@ -744,10 +747,9 @@ fn dispatch(j: &Json) -> Res<Json> {
                 .build())
         }
 
-        // ── Kerr ──
         "kerr.properties" => {
             let s = spin_arg(&a)?;
-            let (rp, rm) = horizons_json(s);
+            let (rp, rm) = kerr::horizons(s);
             let n = a.count("n", 240, MAX_POINTS)?;
             let ip = kerr::isco(s, true);
             let ir = kerr::isco(s, false);
@@ -943,10 +945,7 @@ fn dispatch(j: &Json) -> Res<Json> {
             let pts = kerr::infall(s, r0, n)?;
             let (rp, rm) = kerr::horizons(s);
             let col = |f: &dyn Fn(&kerr::FallPoint) -> f64| arr(pts.iter().map(f));
-            let m = a.or("mass_solar", 1.0)?;
-            if !(m > 0.0) {
-                return Err(Error::domain("`mass_solar` must be positive"));
-            }
+            let m = mass_solar(&a, 1.0)?;
             Ok(Json::obj()
                 .set("spin", s.a)
                 .set("r_start", r0)
@@ -1016,10 +1015,7 @@ fn dispatch(j: &Json) -> Res<Json> {
                 max_steps: 120_000,
                 samples: a.count("n", 300, 1200)?,
             };
-            let m = a.or("mass_solar", 1.0)?;
-            if !(m > 0.0) {
-                return Err(Error::domain("`mass_solar` must be positive"));
-            }
+            let m = mass_solar(&a, 1.0)?;
             let (rp, rm) = kerr::horizons(s);
             let mut out = Vec::with_capacity(launches.len());
             let mut worst: f64 = 0.0;
@@ -1068,15 +1064,11 @@ fn dispatch(j: &Json) -> Res<Json> {
                 .build())
         }
 
-        // ── Through the horizon (Painlevé–Gullstrand rain frame) ──
         "horizon.fall" => {
             let r0 = a.or("r_start", 30.0)?;
             let r1 = a.or("r_end", 0.03)?;
             let n = a.count("n", 1200, MAX_POINTS)?;
-            let m = a.or("mass_solar", 10.0)?;
-            if !(m > 0.0) {
-                return Err(Error::domain("`mass_solar` must be positive"));
-            }
+            let m = mass_solar(&a, 10.0)?;
             let len = a.or("body_m", 2.0)?;
             if !(len > 0.0) {
                 return Err(Error::domain("`body_m` must be positive"));
@@ -1114,10 +1106,7 @@ fn dispatch(j: &Json) -> Res<Json> {
             let r0 = a.or("r_start", 10.0)?;
             let ro = a.or("r_obs", 1e6)?;
             let n = a.count("n", 600, MAX_POINTS)?;
-            let m = a.or("mass_solar", 10.0)?;
-            if !(m > 0.0) {
-                return Err(Error::domain("`mass_solar` must be positive"));
-            }
+            let m = mass_solar(&a, 10.0)?;
             let pts = horizon::beacon(r0, ro, n)?;
             let col = |f: &dyn Fn(&horizon::BeaconPoint) -> f64| arr(pts.iter().map(f));
             let fade = |g: f64| horizon::beacon_time_at(&pts, g.ln()).unwrap_or(f64::NAN);
@@ -1201,7 +1190,6 @@ fn dispatch(j: &Json) -> Res<Json> {
                 .build())
         }
 
-        // ── Geodesics ──
         "geodesic.schwarzschild" => {
             let kind = if a.str("kind") == Some("null") {
                 Kind::Null
@@ -1284,7 +1272,6 @@ fn dispatch(j: &Json) -> Res<Json> {
                 .build())
         }
 
-        // ── Cosmology ──
         "cosmo.at" => {
             let m = model_arg(&a)?;
             let r = cosmo::at(m, a.or("z", 1.0)?)?;
@@ -1382,7 +1369,6 @@ fn dispatch(j: &Json) -> Res<Json> {
                 .build())
         }
 
-        // ── Frontiers: hypotheses and beyond-GR ──
         "ppn.tests" => {
             let (gamma, beta, theory) = match a.opt("omega_bd")? {
                 Some(w) => (frontiers::brans_dicke_gamma(w)?, 1.0, "Brans–Dicke"),
@@ -1571,7 +1557,6 @@ fn dispatch(j: &Json) -> Res<Json> {
                 .build())
         }
 
-        // ── Galaxy ──
         "motion.path" => {
             let n = a.count("n", 600, MAX_POINTS)?;
             let level = a.str("level").unwrap_or("planets");
@@ -1805,11 +1790,10 @@ fn dispatch(j: &Json) -> Res<Json> {
             let m = model_of(&a)?;
             let id = a.str("id").ok_or_else(|| Error::invalid("Missing `id`"))?;
             let s = galaxy::find_star(&m, id)?;
-            let mut out = system_json(&m, &s)?;
+            let mut out = system_json(&s)?;
             if let (Some(x), Some(y)) = (a.opt("from_x_ly")?, a.opt("from_y_ly")?) {
                 let z = a.or("from_z_ly", 0.0)?;
-                let d = ((s.pos[0] - x).powi(2) + (s.pos[1] - y).powi(2) + (s.pos[2] - z).powi(2))
-                    .sqrt();
+                let d = galaxy::dist2(s.pos, [x, y, z]).sqrt();
                 out = with(out, Json::obj().set("distance_ly", d).build());
             }
             Ok(out)
@@ -1844,10 +1828,7 @@ fn dispatch(j: &Json) -> Res<Json> {
                     .set("kind", "exact")
                     .build(),
                 Some((s, scanned)) => {
-                    let d = ((s.pos[0] - at[0]).powi(2)
-                        + (s.pos[1] - at[1]).powi(2)
-                        + (s.pos[2] - at[2]).powi(2))
-                    .sqrt();
+                    let d = galaxy::dist2(s.pos, at).sqrt();
                     Json::obj()
                         .set("found", true)
                         .set("id", s.id.clone())
@@ -1890,7 +1871,7 @@ fn dispatch(j: &Json) -> Res<Json> {
                 .set("vy", s.vel[1])
                 .set("vz", s.vel[2])
                 .set("speed_ly_s", sp)
-                .set("speed_c", sp * ship::YEAR_S)
+                .set("speed_c", sp * consts::YEAR)
                 .set("cruise_ly_s", st.cruise)
                 .set("scale_ly", st.scale.length_ly)
                 .set("inside", st.scale.inside)
@@ -1976,9 +1957,7 @@ fn dispatch(j: &Json) -> Res<Json> {
             let e = universe::exit(&from, hole);
             let src = universe::to_world(&from, s.pos);
             let dst = universe::to_world(&e.galaxy, e.local);
-            let jump =
-                ((dst[0] - src[0]).powi(2) + (dst[1] - src[1]).powi(2) + (dst[2] - src[2]).powi(2))
-                    .sqrt();
+            let jump = galaxy::dist2(dst, src).sqrt();
             Ok(Json::obj()
                 .set("galaxy", galaxy_json(&e.galaxy, src))
                 .set("x_ly", e.local[0])
@@ -2037,25 +2016,18 @@ fn model_of(a: &Args) -> Res<galaxy::Model> {
     }
 }
 
-fn vec3(v: [f64; 3]) -> Json {
-    arr(v)
-}
-
 fn galaxy_json(g: &universe::Galaxy, from: [f64; 3]) -> Json {
     let m = g.model;
-    let d = ((g.pos[0] - from[0]).powi(2)
-        + (g.pos[1] - from[1]).powi(2)
-        + (g.pos[2] - from[2]).powi(2))
-    .sqrt();
+    let d = galaxy::dist2(g.pos, from).sqrt();
     Json::obj()
         .set("id", g.id.clone())
         .set("name", g.name.clone())
         .set("shape", g.shape.as_str())
         .set("real", g.real)
-        .set("pos", vec3(g.pos))
-        .set("e1", vec3(g.axes[0]))
-        .set("e2", vec3(g.axes[1]))
-        .set("normal", vec3(g.axes[2]))
+        .set("pos", arr(g.pos))
+        .set("e1", arr(g.axes[0]))
+        .set("e2", arr(g.axes[1]))
+        .set("normal", arr(g.axes[2]))
         .set("distance_ly", d)
         .set("scale_length_ly", m.scale_length)
         .set("scale_height_ly", m.scale_height)
@@ -2075,7 +2047,7 @@ fn galaxy_json(g: &universe::Galaxy, from: [f64; 3]) -> Json {
         .build()
 }
 
-fn system_json(m: &galaxy::Model, s: &galaxy::Star) -> Res<Json> {
+fn system_json(s: &galaxy::Star) -> Res<Json> {
     let gm = s.mass * consts::GM_SUN;
     let rs = 2.0 * gm / consts::C2;
     let r_m = s.radius * galaxy::R_SUN;
@@ -2085,7 +2057,7 @@ fn system_json(m: &galaxy::Model, s: &galaxy::Star) -> Res<Json> {
     } else {
         rate_json(gr::static_rate(rs, r_m)?)
     };
-    let planets = galaxy::planets(m, s);
+    let planets = galaxy::planets(s);
     let pl = |f: &dyn Fn(&galaxy::Planet) -> f64| arr(planets.iter().map(f));
     Ok(Json::obj()
         .set("id", s.id.clone())
@@ -2148,10 +2120,6 @@ fn system_json(m: &galaxy::Model, s: &galaxy::Star) -> Res<Json> {
         )
         .set("kind", "leading")
         .build())
-}
-
-fn horizons_json(s: kerr::Spin) -> (f64, f64) {
-    kerr::horizons(s)
 }
 
 fn facts_json(fs: &[(&str, Option<f64>)]) -> Json {
@@ -2263,18 +2231,9 @@ fn stage_json(s: &zoom::Stage) -> Json {
                 .set("period_d", m.period_d)
                 .set("rate", m.rate)
                 .set("phase", m.phase)
-                .set(
-                    "e1",
-                    Json::Arr(m.e1.iter().map(|&x| Json::from(x)).collect()),
-                )
-                .set(
-                    "e2",
-                    Json::Arr(m.e2.iter().map(|&x| Json::from(x)).collect()),
-                )
-                .set(
-                    "pole",
-                    Json::Arr(m.pole.iter().map(|&x| Json::from(x)).collect()),
-                )
+                .set("e1", arr(m.e1))
+                .set("e2", arr(m.e2))
+                .set("pole", arr(m.pole))
                 .build()
         })
         .collect();

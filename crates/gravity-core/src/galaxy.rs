@@ -495,7 +495,7 @@ pub fn find_star(m: &Model, id: &str) -> Res<Star> {
     Ok(star(m, k))
 }
 
-fn dist2(a: [f64; 3], b: [f64; 3]) -> f64 {
+pub(crate) fn dist2(a: [f64; 3], b: [f64; 3]) -> f64 {
     (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)
 }
 
@@ -548,14 +548,14 @@ pub enum Want {
     Temperate,
 }
 
-fn wanted(m: &Model, s: &Star, w: Want) -> bool {
+fn wanted(s: &Star, w: Want) -> bool {
     match w {
         Want::Any => true,
         Want::Kind(k) => s.kind == k,
         Want::Pulsar => s.pulsar,
         Want::Temperate => {
             s.kind == Kind::Star
-                && planets(m, s)
+                && planets(s)
                     .iter()
                     .any(|p| (240.0..=320.0).contains(&p.temperature) && p.mass_earth < 10.0)
         }
@@ -580,7 +580,7 @@ pub fn find(
     if matches!(w, Want::Any | Want::Kind(Kind::BlackHole)) && ok(&c) {
         best = Some(c);
     }
-    if let Some(sun) = sol(m).filter(|s| ok(s) && wanted(m, s, w))
+    if let Some(sun) = sol(m).filter(|s| ok(s) && wanted(s, w))
         && best
             .as_ref()
             .is_none_or(|b| dist2(sun.pos, at) < dist2(b.pos, at))
@@ -607,7 +607,7 @@ pub fn find(
                     let cell = (c0[0] + dx, c0[1] + dy, c0[2] + dz);
                     for k in 0..cell_count(m, cell) as i64 {
                         let s = star(m, (cell.0, cell.1, cell.2, k));
-                        if !ok(&s) || !wanted(m, &s, w) {
+                        if !ok(&s) || !wanted(&s, w) {
                             continue;
                         }
                         let closer = match &best {
@@ -828,7 +828,7 @@ fn solar_planets() -> Vec<Planet> {
         .collect()
 }
 
-pub fn planets(_m: &Model, s: &Star) -> Vec<Planet> {
+pub fn planets(s: &Star) -> Vec<Planet> {
     if s.id == SOL_ID {
         return solar_planets();
     }
@@ -976,7 +976,7 @@ mod tests {
         let (t, _) = find(&m, at, Want::Temperate, 300.0, None)
             .unwrap()
             .expect("a temperate planet within 300 ly");
-        assert!(planets(&m, &t).iter().any(|p| p.temperature > 240.0));
+        assert!(planets(&t).iter().any(|p| p.temperature > 240.0));
         // Excluding a star finds a different one.
         let (a, _) = find(&m, at, Want::Any, 50.0, None).unwrap().unwrap();
         let (b, _) = find(&m, at, Want::Any, 50.0, Some(&a.id)).unwrap().unwrap();
@@ -994,7 +994,7 @@ mod tests {
         let sun = sol(&m).unwrap();
         let (near, _) = sector(&m, sun.pos, 5.0, 1000);
         assert!(near.iter().any(|s| s.id == SOL_ID));
-        let p = planets(&m, &sun);
+        let p = planets(&sun);
         assert_eq!(p.len(), 8);
         assert_eq!(p[2].name, "Earth");
         // Earth's year and its equilibrium temperature.

@@ -3,7 +3,7 @@
 //! their digits: every expression that cancels near a = 1 is rewritten to avoid it.
 
 use crate::error::{Error, Res};
-use crate::num::{Rate, brent, gauss16};
+use crate::num::{Rate, brent, gauss16, linspace};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Spin {
@@ -130,13 +130,6 @@ pub fn frame_dragging(s: Spin, r: f64, theta: f64) -> f64 {
     2.0 * s.a * r / big_a(r, s, theta)
 }
 
-/// Keplerian angular velocity of an equatorial circular orbit, Ω = ±1/(r^{3/2} ± a).
-pub fn orbital_omega(s: Spin, r: f64, prograde: bool) -> f64 {
-    let a = if prograde { s.a } else { -s.a };
-    let w = 1.0 / (r.powf(1.5) + a);
-    if prograde { w } else { -w }
-}
-
 /// Finds 1 - a for which a prograde ISCO clock runs at `target` (dτ/dt).
 /// This is how one reproduces Miller's planet: 1 hour there for 7 years far away.
 pub fn spin_for_isco_rate(target: f64) -> Res<f64> {
@@ -155,18 +148,6 @@ pub fn spin_for_isco_rate(target: f64) -> Res<f64> {
     brent(f, (1e-40f64).ln(), -1e-12, 1e-14, 500)
         .ok_or_else(|| Error::domain("No spin reaches that rate"))?;
     Ok(le.exp())
-}
-
-/// Finds the prograde circular-orbit radius at which the clock runs at `target`.
-pub fn radius_for_rate(s: Spin, target: f64) -> Res<f64> {
-    let r_in = photon_orbit(s, true) * (1.0 + 1e-12);
-    let f = |r: f64| {
-        circular_rate(s, r, true)
-            .map(|x| x.0 - target.ln())
-            .unwrap_or(-1e300)
-    };
-    brent(f, r_in, 1e12, 1e-15, 500)
-        .ok_or_else(|| Error::domain("No circular orbit runs at that rate"))
 }
 
 /// The boundary of the shadow (the critical curve) seen by a distant observer at inclination
@@ -441,7 +422,7 @@ pub fn disk(s: Spin, r_out: f64, n: usize) -> Res<Disk> {
     // Fine grid out to far beyond r_out for the luminosity, then sample the asked range.
     let far = (r_out * 50.0).max(1e5);
     let m = 4000;
-    let us: Vec<f64> = linspace_ln(r_in, far, m);
+    let us: Vec<f64> = linspace(r_in.ln(), far.ln(), m).collect();
     let mut cum = vec![0.0; m];
     let mut lum = vec![0.0; m];
     for i in 1..m {
@@ -473,7 +454,7 @@ pub fn disk(s: Spin, r_out: f64, n: usize) -> Res<Disk> {
     }
     let mut r = Vec::with_capacity(n);
     let mut flux = Vec::with_capacity(n);
-    for x in linspace_ln(r_in, r_out, n.max(2)) {
+    for x in linspace(r_in.ln(), r_out.ln(), n) {
         let rr = x.exp();
         // cumulative integral by interpolation on the fine grid, then corrected by one panel
         let k = us.partition_point(|&u| u <= x).clamp(1, m - 1) - 1;
@@ -494,14 +475,6 @@ pub fn disk(s: Spin, r_out: f64, n: usize) -> Res<Disk> {
         flux_peak,
         r_half,
     })
-}
-
-/// `n` points evenly spaced in ln r, returned as ln r.
-fn linspace_ln(a: f64, b: f64, n: usize) -> Vec<f64> {
-    let (la, lb) = (a.ln(), b.ln());
-    (0..n)
-        .map(|i| la + (lb - la) * i as f64 / (n - 1) as f64)
-        .collect()
 }
 
 /// Total luminosity at infinity per unit Ṁ, integrated directly; must equal the efficiency.
