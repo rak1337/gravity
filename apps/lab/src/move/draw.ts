@@ -166,7 +166,6 @@ export function ticks(max: number, count = 4): number[] {
   return out
 }
 
-/** Places labels greedily, most important first, skipping any that would overlap. */
 /** Places labels without overlap, and never under `keepOut` (the words and controls laid over the scene). */
 /** Each label's shown strength, eased toward placed or not, so a label that loses its place to a
  * neighbour fades out rather than blinking. */
