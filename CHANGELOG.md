@@ -20,6 +20,10 @@ In the labs, small things that didn't do what they said:
 - **Speed:** the rapidity bar stays on its scale for two speeds close to c.
 - **Earth & GPS and the map:** the trip table is compact again, so more of it fits a phone, and the notes under the worlds no longer run off a phone's screen.
 
+Under the hood:
+
+- **The first versions of the labs are gone from the code.** They were replaced by today's labs and no link reached them. Pages look and work the same, and the stylesheets visitors download are 15% smaller.
+
 ## 0.3.2 (2026-12-21)
 
 Faster to load and smoother on phones, tablets and older laptops.

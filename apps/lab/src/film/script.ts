@@ -5,7 +5,7 @@ import { ask } from '../lib/engine.ts'
 import { duration, fix } from '../lib/format.ts'
 import { REST, type Scene } from './voyage.ts'
 
-export type Overlay = 'none' | 'open' | 'sheet' | 'ticks' | 'clocks' | 'orbits' | 'well' | 'wave' | 'hole' | 'fall' | 'home'
+export type Overlay = 'open' | 'sheet' | 'ticks' | 'clocks' | 'orbits' | 'well' | 'wave' | 'hole' | 'fall' | 'home'
 
 export interface Line {
   at: number

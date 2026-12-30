@@ -1,88 +1,11 @@
 import { useEffect, useRef } from 'react'
-import { fit, reducedMotion, useEngine, useFrame, useLatest, usePersist, useSize } from '../../lib/hooks.ts'
-import { fix, sci } from '../../lib/format.ts'
-import { Notes, Problem, Readout, Readouts, Slider, Tag, Tex } from '../../lib/ui.tsx'
+import { fit, reducedMotion, useFrame, useLatest, useSize } from '../../lib/hooks.ts'
+import { fix } from '../../lib/format.ts'
 import { INK } from '../../lib/color.ts'
 import type { ResultOf } from '@gravity/engine'
 import { MONO, SANS, interp, mix, projector, useOrbit } from './shared.ts'
 
 type T = ResultOf<'wormhole.timemachine'>
-
-export function Wormhole() {
-  const [beta, setBeta] = usePersist('fr.wh.beta', 0.8)
-  const [trip, setTrip] = usePersist('fr.wh.trip', 10)
-  const [sep, setSep] = usePersist('fr.wh.sep', 1)
-  const live = useEngine('wormhole.timemachine', { beta, trip_yr: trip, separation_ly: sep, n: 400, embed_n: 90 })
-  const M = live.data
-  return (
-    <div className="fr-scene">
-      <div className="split wide">
-        <Spacetime M={M} />
-        <div className="panel">
-          <h4>Build a time machine</h4>
-          <p className="muted small">
-            Two mouths of one short wormhole sit {fix(sep, 1)} light-years apart. Fly mouth B out and back; through the
-            throat, the two mouths always show the same time on their own clocks.
-          </p>
-          <Slider label="Mouth B’s speed" value={beta} min={0.05} max={0.999} onChange={setBeta} format={(x) => `${fix(x, 3)} c`} />
-          <Slider label="Trip, lab time" value={trip} min={0.5} max={200} log onChange={setTrip} format={(x) => `${fix(x, x < 10 ? 1 : 0)} yr`} />
-          <Slider label="Mouth separation" value={sep} min={0} max={40} onChange={setSep} format={(x) => `${fix(x, 1)} ly`} />
-          <Problem error={live.error} />
-          {M && (
-            <>
-              <div>
-                <div className="muted small">
-                  {M.time_machine ? 'Step into B, come out of A in your own past by' : 'Through the throat you gain'} <Tag kind={M.kind} />
-                </div>
-                <div className="big-num" style={{ color: M.time_machine ? INK.slow : INK.light }}>
-                  {M.time_machine ? `${fix(M.reach_back_yr, 2)} yr` : `${fix(-M.reach_back_yr, 2)} yr short`}
-                </div>
-              </div>
-              <Readouts>
-                <Readout label="γ of the trip" value={sci(M.gamma, 4)} />
-                <Readout label="Mouth clocks differ by" value={`${fix(M.offset_yr, 3)} yr`} sub="the twin-paradox lag" tone="gold" />
-                <Readout label="Light outside takes" value={`${fix(sep, 2)} yr`} sub="from B back to A" />
-                <Readout
-                  label="Closed loops"
-                  value={M.chronology_horizon_yr !== null ? `from year ${fix(M.chronology_horizon_yr, 1)}` : 'never'}
-                  sub={M.chronology_horizon_yr !== null ? 'the chronology horizon' : 'the offset is less than the light time'}
-                  tone={M.chronology_horizon_yr !== null ? 'slow' : 'light'}
-                />
-              </Readouts>
-            </>
-          )}
-        </div>
-      </div>
-      <div className="cols-2">
-        <Embedding M={M} />
-        <div className="section">
-          <header>
-            <h3>Why a wormhole becomes a time machine</h3>
-          </header>
-          <p>
-            Morris, Thorne and Yurtsever (1988) noticed that a traversable wormhole is two clocks joined at the hip. Move
-            one mouth on a round trip and it ages less, exactly like the travelling twin. The throat still joins equal
-            readings of the mouths’ own clocks, so once the lag exceeds the light time between the mouths, a signal can
-            go out through ordinary space and come back through the throat before it left.
-          </p>
-          <p>
-            In the diagram the throat links (thin lines) tilt as B travels. When one tips past the light cone (red), a
-            closed timelike curve exists. Hawking’s chronology-protection conjecture says vacuum fluctuations circulating
-            through the loop diverge at the horizon and destroy the throat first; whether they do is still open.
-          </p>
-        </div>
-      </div>
-      <Notes>
-        <p>Mouth A stays at x = 0; B leaves from x = D at speed β and returns after a lab time T. Its own clock lags by</p>
-        <Tex block>{String.raw`\Delta = T\,\big(1 - 1/\gamma\big),\qquad \text{time machine} \iff \Delta > D/c`}</Tex>
-        <p>
-          computed as −expm1(ln dτ/dt) so that slow trips keep their digits. The throat is assumed short and the
-          space outside flat. The embedding diagram is the Ellis throat, r(ℓ) = √(ℓ² + b²), z = b·asinh(ℓ/b).
-        </p>
-      </Notes>
-    </div>
-  )
-}
 
 export function Spacetime({ M }: { M: T | null }) {
   const [ref, size] = useSize<HTMLDivElement>()

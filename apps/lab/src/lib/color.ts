@@ -6,7 +6,6 @@ export const INK = {
   gold: '#ffcc5c', // proper time, the traveller's clock: gold ink
   light: '#ccf4ec', // light, null rays, light cones: foam
   grav: '#a070e6', // gravity term: violet ink
-  motion: '#2cb8c8', // motion term: teal ink
   muted: 'rgba(226, 240, 238, 0.5)',
   ink: '#e2f0ee',
 }

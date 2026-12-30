@@ -61,7 +61,6 @@ const look = (l: number, v: Look) => (LOOKS[l] = v)
 look(TEX.mercury, { type: 0, bump: 0.05 })
 look(TEX.venus, { type: 4, bump: 0.004, atm: [1, 0.9, 0.72, 0.03, 0.8] })
 look(TEX.earth, { type: 2, bump: 0.05, atm: [0.3, 0.56, 1, 0.02, 1] })
-look(3, { type: 2, bump: 0 })
 look(TEX.moon, { type: 0, bump: 0.05 })
 look(TEX.mars, { type: 5, bump: 0.05, atm: [0.95, 0.62, 0.45, 0.01, 0.45] })
 look(TEX.jupiter, { type: 3, bump: 0.012, atm: [0.9, 0.82, 0.72, 0.014, 0.35] })
@@ -568,7 +567,7 @@ precision highp sampler2DArray;
 uniform vec2 res; uniform mat3 look; uniform float tanHalf; uniform float time;
 uniform vec3 starC; uniform float starR; uniform float starT; uniform float lightK; uniform float fallK; uniform float fillK;
 uniform vec3 uC; uniform float uR; uniform vec3 uAxis; uniform float uSpin; uniform float uLayer; uniform vec3 uTint;
-uniform int uType; uniform float uBump; uniform vec4 uAtm; uniform float uAtmK; uniform int uRings; uniform int uSelf; uniform float uHmax;
+uniform int uType; uniform float uBump; uniform vec4 uAtm; uniform float uAtmK; uniform int uRings; uniform int uSelf;
 uniform vec4 occ[32]; uniform int nOcc;
 uniform sampler2DArray albT; uniform sampler2DArray hgtT; uniform sampler2D ringT;
 uniform sampler2D photoT; uniform sampler2D nightT; uniform sampler2D cloudT; uniform int uPhoto; uniform float uPBump;

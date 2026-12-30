@@ -158,10 +158,10 @@ export default function Explore() {
     try {
       r.render(
         {
-          metric: 'kerr', spin: s.spin, r: radius, theta: (theta * Math.PI) / 180, phi,
+          spin: s.spin, r: radius, theta: (theta * Math.PI) / 180, phi,
           yaw: c.yaw, pitch: c.pitch, fov: (c.fov * Math.PI) / 180, beta, lens: [0, 0],
           disk: s.disk, rOut: R_OUT, tMax: 9000, doppler: s.doppler, beaming: s.doppler, mode: s.mode,
-          sky: s.grid ? 'grid' : 'stars', hotspot: s.hotspot, hotspotR: 7, throat: 1,
+          sky: s.grid ? 'grid' : 'stars', hotspot: s.hotspot, hotspotR: 7,
           exposure: 1, bloom: 0.6, adapt: s.falling !== 'no' ? 1 : 0, dt, step: 0.06,
           profile: prof.current ?? undefined,
         },

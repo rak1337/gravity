@@ -117,7 +117,6 @@ export function Chart({ series, xLog, yDecades, xLabel, yLabel, points = [], rul
     const pad = (y1 - y0 || Math.abs(y1) || 1) * 0.08
     y0 -= pad
     y1 += pad
-    if (x0 === x1) [x0, x1] = [x0 - 1, x0 + 1]
     // the axis name sits in its own row beneath the tick numbers
     const m = { l: 52, r: 12, t: 14, b: 44 }
     const iw = W - m.l - m.r

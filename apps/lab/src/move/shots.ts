@@ -180,7 +180,6 @@ export type Dim = 1 | 2 | 3 | 4
 
 /** Row names and the words for each label on the timeline. */
 export const ROWS: Record<string, string> = {
-  you: 'Your sky',
   moon: 'The Moon',
   earth: 'Earth to the Sun',
   closest: 'Closest passes',
@@ -216,7 +215,6 @@ const WORDS: Record<string, string> = {
 
 export function word(id: string, stage: ZoomStage): string {
   if (WORDS[id]) {
-    if (stage.id === 'universe' && id === 'accelerating') return 'Speeding up'
     if (stage.id === 'planets' && (id === 'north' || id === 'south')) return id === 'north' ? 'Above the Sun' : 'Below the Sun'
     return WORDS[id]
   }
