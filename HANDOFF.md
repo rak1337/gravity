@@ -1,6 +1,6 @@
 # Handoff
 
-State on 2026-12-21, release v0.3.2. The README covers setup, scripts, the engine and the layout;
+State on 2026-12-30, release v0.4.0. The README covers setup, scripts, the engine and the layout;
 CONTRIBUTING.md covers the rules. This file only records what is done and what is open.
 
 ## Done
