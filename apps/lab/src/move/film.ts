@@ -158,7 +158,6 @@ const lin = (c: Rgb): V3 => [(c[0] / 255) ** 2.2, (c[1] / 255) ** 2.2, (c[2] / 2
 const FOAM = lin(PRINT.foam)
 const GOLD = lin(PRINT.gold)
 
-/** Drawn sizes of the planets, CSS px: big enough to show a disc and a lit side. */
 /** Each moon's look: the Moon's maria, Io's sulphur, Titan's haze, and ice for the rest. Decoration. */
 const MOON_KIND: Record<string, number> = { moon: 8, phobos: 8, deimos: 8, io: 12, ganymede: 8, callisto: 8, titan: 13 }
 const MOON_SEED: Record<string, number> = { phobos: 0.05, deimos: 0.1, ganymede: 0.55, callisto: 0.2, triton: 0.35, iapetus: 0.6 }

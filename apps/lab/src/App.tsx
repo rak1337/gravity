@@ -38,10 +38,9 @@ const fetchFull = (id: string) =>
     readyFull[id] = m.default
     return m
   })
-const Film = lazy(() => fetchFull('film'))
-const Space = lazy(() => fetchFull('space'))
-const Fly = lazy(() => fetchFull('fly'))
-const Move = lazy(() => fetchFull('move'))
+const lazyFull = Object.fromEntries(Object.keys(loaders).map((id) => [id, lazy(() => fetchFull(id))])) as Record<string, LazyExoticComponent<Full>>
+/** What shows while one of them loads; the film brings its own. */
+const BACKDROP: Record<string, string> = { space: '#02040e', fly: '#07060d', move: '#03051a' }
 const FULL = new Set(Object.keys(loaders))
 /** Old addresses for what is now Space. */
 const MOVED: Record<string, string> = { galaxy: 'space', game: 'fly' }
@@ -222,38 +221,19 @@ export function App() {
     if (world) go('home', e.clientX, e.clientY)
   }
 
-  const FilmView = readyFull.film ?? Film
-  const SpaceView = readyFull.space ?? Space
-  const FlyView = readyFull.fly ?? Fly
-  const MoveView = readyFull.move ?? Move
   const View = world ? (ready[world.id] ?? views[world.id]!) : null
   const open = !!world && guide
   const loading = <div className="gx-loading" aria-label="Loading" />
 
-  if (route === 'film')
+  if (FULL.has(route)) {
+    const FullView = readyFull[route] ?? lazyFull[route]!
+    const colour = BACKDROP[route]
     return (
-      <Suspense fallback={<div className="film" />}>
-        <FilmView onLeave={() => go('home', innerWidth / 2, innerHeight / 2)} />
+      <Suspense fallback={colour ? <div style={{ position: 'fixed', inset: 0, background: colour }} /> : <div className="film" />}>
+        <FullView onLeave={() => go('home', innerWidth / 2, innerHeight / 2)} />
       </Suspense>
     )
-  if (route === 'space')
-    return (
-      <Suspense fallback={<div style={{ position: 'fixed', inset: 0, background: '#02040e' }} />}>
-        <SpaceView onLeave={() => go('home', innerWidth / 2, innerHeight / 2)} />
-      </Suspense>
-    )
-  if (route === 'fly')
-    return (
-      <Suspense fallback={<div style={{ position: 'fixed', inset: 0, background: '#07060d' }} />}>
-        <FlyView onLeave={() => go('home', innerWidth / 2, innerHeight / 2)} />
-      </Suspense>
-    )
-  if (route === 'move')
-    return (
-      <Suspense fallback={<div style={{ position: 'fixed', inset: 0, background: '#03051a' }} />}>
-        <MoveView onLeave={() => go('home', innerWidth / 2, innerHeight / 2)} />
-      </Suspense>
-    )
+  }
 
   return (
     <div className="gx" data-view={world ? 'deck' : 'index'}>

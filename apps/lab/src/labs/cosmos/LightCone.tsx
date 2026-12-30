@@ -4,6 +4,7 @@ import { fit, reducedMotion, useLatest, useFrame, useSize } from '../../lib/hook
 import { fix } from '../../lib/format.ts'
 import { INK } from '../../lib/color.ts'
 import { MONO, SANS, interp, mix } from '../frontiers/shared.ts'
+import { niceStep } from '../journey/track.ts'
 
 type LC = ResultOf<'cosmo.lightcone'>
 export type Frame = 'proper' | 'comoving' | 'conformal'
@@ -57,7 +58,7 @@ export function LightCone({ D, frame, z }: { D: LC; frame: Frame; z: number }) {
     g.strokeStyle = 'rgba(255,255,255,0.06)'
     g.fillStyle = INK.muted
     g.lineWidth = 1
-    const stepX = niceStep(xMax / 3)
+    const stepX = niceStep(xMax, 3)
     g.textAlign = 'center'
     g.textBaseline = 'top'
     for (let v = -Math.floor(xMax / stepX) * stepX; v <= xMax; v += stepX) {
@@ -67,7 +68,7 @@ export function LightCone({ D, frame, z }: { D: LC; frame: Frame; z: number }) {
       g.stroke()
       g.fillText(fix(Math.abs(v), 0), X(v), m.t + ih + 6)
     }
-    const stepY = niceStep(yMax / 5)
+    const stepY = niceStep(yMax, 5)
     g.textAlign = 'right'
     g.textBaseline = 'middle'
     for (let v = 0; v <= yMax; v += stepY) {
@@ -252,12 +253,6 @@ export function LightCone({ D, frame, z }: { D: LC; frame: Frame; z: number }) {
       <div className="gx-cone-hud" ref={hud} />
     </div>
   )
-}
-
-function niceStep(raw: number) {
-  const p = 10 ** Math.floor(Math.log10(raw))
-  const r = raw / p
-  return (r < 1.5 ? 1 : r < 3 ? 2 : r < 7 ? 5 : 10) * p
 }
 
 function mirrorStroke(g: CanvasRenderingContext2D, n: number, x: (i: number) => number, y: (i: number) => number, cx: number) {

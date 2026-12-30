@@ -4,6 +4,7 @@ import { fix } from '../../lib/format.ts'
 import { INK } from '../../lib/color.ts'
 import type { ResultOf } from '@gravity/engine'
 import { MONO, SANS, interp, mix, projector, useOrbit } from './shared.ts'
+import { niceStep } from '../journey/track.ts'
 
 type T = ResultOf<'wormhole.timemachine'>
 
@@ -36,7 +37,7 @@ export function Spacetime({ M }: { M: T | null }) {
     g.strokeStyle = '#ffffff1c'
     g.fillStyle = INK.muted
     g.font = `11px ${MONO}`
-    const step = niceStep(tMax / 8)
+    const step = niceStep(tMax, 8)
     g.textAlign = 'right'
     for (let t = 0; t <= tMax + 1e-9; t += step) {
       g.beginPath()
@@ -51,7 +52,7 @@ export function Spacetime({ M }: { M: T | null }) {
     g.fillText('position, light-years →', R, B + 28)
     // Throat links: B's event with own-clock reading τ is joined to A's event at time τ.
     const tauEnd = M.tau[n - 1]!
-    const linkStep = niceStep(tauEnd / 18)
+    const linkStep = niceStep(tauEnd, 18)
     for (let k = linkStep; k < tauEnd; k += linkStep) {
       const tB = interp(M.tau, M.t, k)
       const xB = interp(M.t, M.x, tB)
@@ -168,13 +169,6 @@ export function Spacetime({ M }: { M: T | null }) {
       </div>
     </div>
   )
-}
-
-function niceStep(raw: number) {
-  if (!(raw > 0)) return 1
-  const p = 10 ** Math.floor(Math.log10(raw))
-  const m = raw / p
-  return (m < 1.5 ? 1 : m < 3 ? 2 : m < 7 ? 5 : 10) * p
 }
 
 /** The Ellis throat as a rotating surface of revolution, with a pulse falling through it. */

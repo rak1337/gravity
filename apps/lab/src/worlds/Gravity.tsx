@@ -9,8 +9,8 @@ import { duration, fix, length, sci, speed } from '../lib/format.ts'
 import { fit, hashParam, reducedMotion, useEngine, useFrame, useLatest, usePersist, useSize } from '../lib/hooks.ts'
 import { Tex } from '../lib/ui.tsx'
 import { Chart } from '../shell/Chart.tsx'
-import { INKS } from '../shell/inks.ts'
-import { PRINT, inkHalo, inkOrb, inkSpark } from '../lib/ink2d.ts'
+import { INKS, label } from '../shell/inks.ts'
+import { PRINT, inkHalo, inkOrb, inkSpark, mixInk } from '../lib/ink2d.ts'
 import { Chip, Evidence, Guide, Line, Modes, Now, Problem, Segmented, Slider, Stage, Tools } from '../shell/kit.tsx'
 
 type Scene = 'well' | 'nested'
@@ -254,18 +254,12 @@ export default function Gravity() {
 
 // ── the well ──
 
-const mix = (a: readonly number[], b: readonly number[], t: number): Rgb => [
-  Math.round(a[0]! + (b[0]! - a[0]!) * t),
-  Math.round(a[1]! + (b[1]! - a[1]!) * t),
-  Math.round(a[2]! + (b[2]! - a[2]!) * t),
-]
-/** Fast clocks are cool blue-white, slow ones warm, the slowest hydrogen red. */
 /** The print's inks in order of a clock slowing: azure, teal, gold, vermilion, magenta. */
 const RAMP: readonly Rgb[] = [PRINT.azure, PRINT.teal, PRINT.gold, PRINT.vermilion, PRINT.magenta]
 const ramp = (u: number): Rgb => {
   const x = Math.min(0.9999, Math.max(0, u)) * (RAMP.length - 1)
   const i = Math.floor(x)
-  return mix(RAMP[i]!, RAMP[i + 1]!, x - i)
+  return mixInk(RAMP[i]!, RAMP[i + 1]!, x - i)
 }
 
 const BODY_INK: Record<string, Rgb> = {
@@ -404,7 +398,7 @@ function Well({ body, profile, R, frac, motion }: { body: Body | null; profile: 
       g.lineWidth = 1.5
       g.stroke()
     } else {
-      inkOrb(g, bx, by, br, [mix(ink, PRINT.night, 0.55), mix(ink, PRINT.night, 0.25), ink, mix(ink, PRINT.foam, 0.55)], -0.55, -0.6)
+      inkOrb(g, bx, by, br, [mixInk(ink, PRINT.night, 0.55), mixInk(ink, PRINT.night, 0.25), ink, mixInk(ink, PRINT.foam, 0.55)], -0.55, -0.6)
     }
 
     // Where the clock is, and how it moves.
@@ -458,7 +452,7 @@ function Well({ body, profile, R, frac, motion }: { body: Body | null; profile: 
       const f = (S.t - p.born) / LIFE
       const pu = u + (1 - u) * f
       const [px, py] = P(pu, p.angle)
-      const col = mix(INKS.cool, INKS.hot, Math.min(1, red * f))
+      const col = mixInk(INKS.cool, INKS.hot, Math.min(1, red * f))
       const rad = 3 + f * 6
       inkSpark(g, px, py, rad * 0.55, col, 1 - f)
     }
@@ -555,14 +549,6 @@ function dial(g: CanvasRenderingContext2D, x: number, y: number, r: number, phas
   g.moveTo(x, y)
   g.lineTo(x + Math.cos(a) * r * 0.72, y + Math.sin(a) * r * 0.72)
   g.stroke()
-}
-
-function label(g: CanvasRenderingContext2D, text: string, x: number, y: number) {
-  g.lineWidth = 4
-  g.strokeStyle = 'rgba(0,0,0,0.85)'
-  g.strokeText(text, x, y)
-  g.fillStyle = css(INKS.mid, 0.85)
-  g.fillText(text, x, y)
 }
 
 // ── wells inside wells ──

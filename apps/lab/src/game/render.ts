@@ -6,6 +6,7 @@
 import { GLSL_COMMON, Stage, type Program } from '../lib/gl.ts'
 import { GLSL_INK } from '../lib/ink.ts'
 import { PRINT, mixInk, type Rgb } from '../lib/ink2d.ts'
+import { css } from '../glyphs.ts'
 import { FALL, HORIZON, type Body, type Game, type Kind, type Mote } from './comet.ts'
 
 export const MAX_BODIES = 24
@@ -238,7 +239,6 @@ export interface Cam {
   view: number
 }
 
-const css = (c: Rgb, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`
 const KIND: Record<Kind, number> = { planet: 0, star: 1, hole: 2, pulsar: 3, worm: 4 }
 const WEIGHT: Record<Kind, number> = { planet: 1.5, star: 2, hole: 6, pulsar: 2.2, worm: 1 }
 const TAU = Math.PI * 2

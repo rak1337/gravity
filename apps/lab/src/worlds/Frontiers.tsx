@@ -5,7 +5,7 @@
 
 import { useEffect, useState } from 'react'
 import { ask } from '../lib/engine.ts'
-import { duration, fix, length, sci, signed } from '../lib/format.ts'
+import { duration, fix, length, sci, signed, sup } from '../lib/format.ts'
 import { useEngine, usePersist } from '../lib/hooks.ts'
 import { NumberField, Tex } from '../lib/ui.tsx'
 import { Chart } from '../shell/Chart.tsx'
@@ -25,10 +25,6 @@ const SCENES = [
   ['chirp', 'Chirp'],
   ['ppn', 'Is Einstein right?'],
 ] as const
-
-const SUP: Record<string, string> = { '-': '⁻', '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹' }
-/** A tick on a log axis: 10 to a power. */
-const pow10 = (v: number) => `10${String(Math.round(v)).replace(/./g, (c) => SUP[c] ?? c)}`
 
 export default function Frontiers() {
   const [scene, setScene] = usePersist<Scene>('fr.scene', 'warp')
@@ -325,7 +321,7 @@ function HawkingScene() {
               xLog
               xLabel="mass, kg"
               yLabel="temperature, K"
-              format={{ y: pow10 }}
+              format={{ y: (v) => `10${sup(Math.round(v))}` }}
               series={[{ x: D.curve_mass, y: D.curve_temperature.map(Math.log10), ink: INKS.warm, width: 2 }]}
               rules={[
                 { x: D.cmb_balance_kg, label: 'as warm as the sky' },

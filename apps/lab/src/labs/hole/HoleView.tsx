@@ -7,6 +7,7 @@ import { reducedMotion, useFrame, useLatest, useSize } from '../../lib/hooks.ts'
 import { SpacetimeRenderer, kerrGeometry, type ColourMode } from '../../lib/spacetime.ts'
 import type { ResultOf } from '@gravity/engine'
 import { dprCap } from '../../lib/quality.ts'
+import { lerp as interp } from '../journey/track.ts'
 
 export interface Pose {
   spin: number
@@ -17,22 +18,6 @@ export interface Pose {
 }
 
 type Fall = ResultOf<'kerr.infall'>
-
-/** Linear interpolation in a table whose `xs` increase. */
-function interp(xs: number[], ys: number[], x: number) {
-  if (x <= xs[0]!) return ys[0]!
-  const n = xs.length - 1
-  if (x >= xs[n]!) return ys[n]!
-  let lo = 0
-  let hi = n
-  while (hi - lo > 1) {
-    const m = (lo + hi) >> 1
-    if (xs[m]! <= x) lo = m
-    else hi = m
-  }
-  const u = (x - xs[lo]!) / (xs[hi]! - xs[lo]!)
-  return ys[lo]! + u * (ys[hi]! - ys[lo]!)
-}
 
 const R_OUT = 26
 

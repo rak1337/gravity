@@ -8,7 +8,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { blackbody, rgb } from '../lib/color.ts'
-import { duration, fix, sci } from '../lib/format.ts'
+import { duration, fix, sci, sup } from '../lib/format.ts'
 import { HorizonRenderer, type HorizonView } from '../lib/horizon.ts'
 import { fit, reducedMotion, useEngine, useFrame, useLatest, usePersist, useSize } from '../lib/hooks.ts'
 import { Tex } from '../lib/ui.tsx'
@@ -990,7 +990,6 @@ function Outside({ massId, setMassId }: { massId: MassId; setMassId: (m: MassId)
   const col = blackbody(6500 * g)
   const glow = Math.min(1, g ** 4 * 1.2)
   const turns = B ? Math.min(B.tau_to_horizon, tau) / B.tau_to_horizon : 0
-  const sup = (v: number) => `10${String(Math.round(v)).replace(/./g, (c) => ({ '-': '⁻', '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹' })[c] ?? c)}`
 
   return (
     <>
@@ -1062,7 +1061,7 @@ function Outside({ massId, setMassId }: { massId: MassId; setMassId: (m: MassId)
               height={190}
               xLabel="your time, M"
               yLabel="received frequency"
-              format={{ y: sup }}
+              format={{ y: (v) => `10${sup(Math.round(v))}` }}
               series={[{ x: curve.x, y: curve.y, ink: INKS.hot, width: 2 }]}
               points={[{ x: tObs, y: Math.log10(g), ink: INKS.warm }]}
             />
