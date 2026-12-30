@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1 (2026-12-30)
+
+- **Play works with reduced motion.** In Journeys and the Clock ladder's race the button did nothing when your system asks for less motion. Both now start paused there, and play when you press it.
+
 ## 0.4.0 (2026-12-30)
 
 - **Frontiers names the right spacecraft and paper.** The Shapiro delay shown is for a signal between Earth and Cassini, not Mars, and the MESSENGER bound comes from Park et al. 2017. The numbers were already right.

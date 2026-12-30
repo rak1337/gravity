@@ -43,13 +43,14 @@ export default function Journey() {
   const [tb, setTb] = usePersist('twin.b', 0.8)
   const [td, setTd] = usePersist('twin.d', 4)
   const [p, setP] = useState(0.62)
-  const [playing, setPlaying] = usePersist('journey.playing', true)
-  const still = reducedMotion()
+  const [kept, keep] = usePersist('journey.playing', true)
+  // Reduced motion starts paused whatever was kept, and Play still plays.
+  const [playing, setPlaying] = useState(kept && !reducedMotion())
 
   const rocket = useEngine('sr.rocket', scene === 'twin' ? null : { distance_ly: dist, accel_g: accel, max_beta: capOn ? cap : null, round_trip: round, n: 800 })
   const twin = useEngine('sr.twin', scene === 'twin' ? { beta: tb, distance_ly: td } : null)
   const R = rocket.data
-  useFrame((_, dt) => setP((q) => (q + dt / 16) % 1), playing && !still && scene !== 'twin')
+  useFrame((_, dt) => setP((q) => (q + dt / 16) % 1), playing && scene !== 'twin')
   const at = R ? sample(R, p * R.earth_time_yr) : null
   const place = TRIPS.find(([, d]) => Math.abs(d / dist - 1) < 1e-3)?.[0] ?? `${ly(dist)} out`
   const error = [rocket, twin].map((q) => q.error).find(Boolean)
@@ -72,7 +73,7 @@ export default function Journey() {
       </Tools>
     ) : (
       <Tools>
-        <Play playing={playing} onClick={() => setPlaying(!playing)} label={playing ? 'Pause' : 'Play'} />
+        <Play playing={playing} onClick={() => (setPlaying(!playing), keep(!playing))} label={playing ? 'Pause' : 'Play'} />
         <Slider
           name="Along the trip, by Earth's clock"
           wide

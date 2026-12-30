@@ -61,8 +61,7 @@ export default function Atlas() {
   const [scene, setScene] = usePersist<Scene>('atlas.scene', 'ladder')
   const [sel, setSel] = usePersist('atlas.sel', 'gps')
   const [lapse, setLapse] = usePersist<string>('atlas.lapse', '3600')
-  const [playing, setPlaying] = useState(true)
-  const still = reducedMotion()
+  const [playing, setPlaying] = useState(() => !reducedMotion())
   const tour = useMemo(() => [...(data ?? [])].sort((a, b) => Math.abs(a.ln_rate) - Math.abs(b.ln_rate)), [data])
   const cur = data?.find((s) => s.id === sel) ?? null
   const step = (d: 1 | -1) => {
@@ -77,7 +76,7 @@ export default function Atlas() {
       <Chip onClick={() => step(1)}>Larger effect</Chip>
       {scene === 'race' && (
         <>
-          <Play playing={playing && !still} onClick={() => setPlaying(!playing)} label={playing ? 'Pause' : 'Play'} />
+          <Play playing={playing} onClick={() => setPlaying(!playing)} label={playing ? 'Pause' : 'Play'} />
           <Segmented label="Time-lapse" value={lapse} options={LAPSES} onChange={setLapse} />
         </>
       )}
@@ -141,7 +140,7 @@ export default function Atlas() {
         {scene === 'ladder' ? (
           <LadderView data={data} sel={sel} setSel={setSel} />
         ) : (
-          <RaceView cur={cur} lapse={Number(lapse)} running={playing && !still} />
+          <RaceView cur={cur} lapse={Number(lapse)} running={playing} />
         )}
       </Stage>
       <Guide title="One ladder for every clock">
