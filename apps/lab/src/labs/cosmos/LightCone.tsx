@@ -12,7 +12,7 @@ export type Frame = 'proper' | 'comoving' | 'conformal'
  * The Davis–Lineweaver diagram: our worldline up the middle, the past light cone, the Hubble
  * sphere and both horizons. Every curve is an engine array; the canvas only maps them to pixels.
  */
-export function LightCone({ D, frame, z, bare }: { D: LC; frame: Frame; z: number; bare?: boolean }) {
+export function LightCone({ D, frame, z }: { D: LC; frame: Frame; z: number }) {
   const [ref, size] = useSize<HTMLDivElement>()
   const canvas = useRef<HTMLCanvasElement>(null)
   const hud = useRef<HTMLDivElement>(null)
@@ -241,16 +241,15 @@ export function LightCone({ D, frame, z, bare }: { D: LC; frame: Frame; z: numbe
 
   return (
     <div
-      className={bare ? 'gx-fill' : 'stage'}
+      className="gx-fill"
       ref={ref}
-      style={bare ? undefined : { height: 'min(110vw, 560px)' }}
       role="img"
       aria-label="Spacetime diagram of the expanding universe with our past light cone, the Hubble sphere and the horizons"
       onPointerMove={(e) => setHover(e.clientY - e.currentTarget.getBoundingClientRect().top)}
       onPointerLeave={() => setHover(null)}
     >
       <canvas ref={canvas} />
-      <div className={bare ? 'gx-cone-hud' : 'hud'} ref={hud} style={bare ? undefined : { whiteSpace: 'pre', left: 56, right: 'auto', top: 26, background: 'rgba(5,7,11,0.72)', padding: '4px 8px', borderRadius: 6 }} />
+      <div className="gx-cone-hud" ref={hud} />
     </div>
   )
 }

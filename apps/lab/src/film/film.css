@@ -146,14 +146,6 @@
   line-height: 1;
   text-shadow: 0 0 40px rgba(74, 150, 255, 0.35);
 }
-.film-gate p {
-  margin: 0;
-  max-width: 42ch;
-  font-size: 17px;
-  line-height: 1.5;
-  color: rgba(226, 240, 238, 0.72);
-  text-wrap: balance;
-}
 .film-actions {
   display: flex;
   flex-wrap: wrap;
@@ -289,7 +281,6 @@
   }
   .film-reading {
     bottom: 72px;
-    font-size: 15px;
   }
   .film-read {
     font-size: 14.5px;

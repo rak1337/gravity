@@ -176,7 +176,7 @@ export default function Cosmos() {
       <Modes label="What to look at" value={scene} options={SCENES} onChange={setScene} />
       {tools}
       <Stage readout={readout} inset={inset}>
-        {scene === 'slow' ? <Supernovae z={z} /> : L ? <LightCone D={L} frame={frame} z={z} bare /> : <div className="gx-fill" />}
+        {scene === 'slow' ? <Supernovae z={z} /> : L ? <LightCone D={L} frame={frame} z={z} /> : <div className="gx-fill" />}
       </Stage>
       <Guide title="The distant universe runs in slow motion">
         <Now title={A ? `At redshift ${zText(z)}, everything happens ${fix(A.dilation, 3)} times more slowly` : 'Asking the engine'} kind={A?.kind}>

@@ -311,7 +311,6 @@ export function RayTable(p: {
         g.fillText(text, tx + (right ? 5 : -5), ly)
       }
       g.font = `italic 500 14px ${LABEL}`
-      g.letterSpacing = '0px'
       if (RH > 14) callout(2.35, RH, 'event horizon', EMBER, Math.max(30, RH * 0.6))
       const RP = drawn(m.pro, a) * k
       const RR = drawn(m.retro, a) * k
@@ -324,7 +323,6 @@ export function RayTable(p: {
       if (RH > 110) {
         g.textAlign = 'center'
         g.fillStyle = rgba(CORAL, 0.8)
-        g.letterSpacing = '0px'
         g.font = `italic 650 ${Math.min(26, RH / 9)}px ${LABEL}`
         // Between the horizons, but never off the screen.
         const mid = Math.min((RH + RI) / 2, oy - 90, h - oy - 90)
@@ -338,7 +336,6 @@ export function RayTable(p: {
           g.fillText('inner horizon: the map ends here', ox, oy + RI * 0.5)
         }
       }
-      g.letterSpacing = '0px'
     }
 
     // ── the volleys ──

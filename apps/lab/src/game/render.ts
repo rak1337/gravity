@@ -91,7 +91,7 @@ void main(){
   for (int i = 0; i < ${MAX_BODIES}; i++) {
     if (i >= nb) break;
     float bk = bC[i].y;
-    if (bk < 0.5 || bk > 2.5) continue;
+    if (bk < 0.5) continue;
     vec2 d = q - bA[i].xy; float r = bA[i].z;
     vec2 u = vec2(cos(bC[i].x), sin(bC[i].x));
     float al = dot(d, u); float L = abs(al); float pp = abs(d.x * u.y - d.y * u.x);
@@ -266,8 +266,8 @@ export class Field {
     list.forEach(({ b }, i) => {
       this.a.set([b.x - cam.x, b.y - cam.y, b.r, WEIGHT[b.kind]], i * 4)
       this.b.set([KIND[b.kind], b.hue, b.ring, b.tilt], i * 4)
-      const beam = b.beam ? (b.kind === 'hole' ? 1 : 2) : b.kind === 'worm' ? 3 : 0
-      this.c.set([beam === 1 || beam === 2 ? game.beamAt(b) : 0, beam, b.to?.[0] ?? 0, b.to?.[1] ?? 0], i * 4)
+      const beam = b.beam ? (b.kind === 'hole' ? 1 : 2) : 0
+      this.c.set([beam ? game.beamAt(b) : 0, beam, b.to?.[0] ?? 0, b.to?.[1] ?? 0], i * 4)
     })
     const n = list.length
     this.stage.frame(

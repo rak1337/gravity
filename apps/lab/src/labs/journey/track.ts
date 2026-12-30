@@ -25,8 +25,6 @@ export function sample(R: Rocket, t: number) {
   return { t, x, tau, b, beta: Math.abs(b), gamma: lerp(R.t, R.gamma, t) }
 }
 
-export type Sample = ReturnType<typeof sample>
-
 export function niceStep(span: number, n: number) {
   const raw = span / n
   const p = 10 ** Math.floor(Math.log10(raw))

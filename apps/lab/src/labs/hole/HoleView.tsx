@@ -145,7 +145,6 @@ export function HoleView(p: {
     try {
       r.render(
         {
-          metric: 'kerr',
           spin: c.spin,
           r: radius,
           theta: (c.incl * Math.PI) / 180,
@@ -164,7 +163,6 @@ export function HoleView(p: {
           sky: 'stars',
           hotspot: false,
           hotspotR: 8,
-          throat: 1,
           exposure: 1.0,
           bloom: 0.5,
           adapt,

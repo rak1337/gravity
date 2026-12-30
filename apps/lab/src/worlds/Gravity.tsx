@@ -68,7 +68,6 @@ export default function Gravity() {
     if (!b) return
     setId(b)
     setScene('well')
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const bodies = useEngine('bodies', {})

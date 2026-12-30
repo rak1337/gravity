@@ -570,7 +570,6 @@ function Globe({ alt, sweep, O }: { alt: number; sweep: ResultOf<'earth.altitude
       g.font = 'italic 500 16px \"Literata Variable\", Georgia, serif'
       g.textAlign = 'left'
       g.fillText('break-even', cx + rc * 0.71 + 8, cy - rc * 0.71)
-      g.letterSpacing = '0px'
     }
     g.font = 'italic 14px \"Literata Variable\", Georgia, serif'
     for (const [n, h] of ORBITS) {

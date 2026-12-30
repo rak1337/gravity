@@ -389,10 +389,6 @@ export interface Frame {
     near?: number
     /** Post-processing overrides. */
     post?: Partial<Post>
-    /** The catalogued stars round the camera, drawn sharp over the volume, and the one picked. */
-    points?: boolean
-    pointGain?: number
-    pick?: number
     /** A touch of aberration toward the way of travel, for the feel of speed. */
     eta?: number
     vdir?: V3
@@ -638,13 +634,10 @@ export class MotionScene {
           exposure: F.exposure,
           adapt: 0,
           dt: F.dt,
-          points: G.points ?? false,
-          pointGain: G.pointGain,
           system: sysRest,
           volume: G.volume,
           inside: G.inside,
           others: G.others,
-          pick: G.pick ?? -1,
           time: F.time,
           steps: G.steps ? (this.n > 2 ? G.steps[1] : G.steps[0]) : this.n > 2 ? 40 : 56,
           frame: this.tick,
@@ -694,13 +687,6 @@ export function kelvin(T: number): [number, number, number] {
   const g = t <= 66 ? Math.max(0, Math.min(1, 0.39 * Math.log(t) - 0.6318)) : Math.min(1, 1.1299 * (t - 60) ** -0.0755)
   const b = t >= 66 ? 1 : t <= 19 ? 0 : Math.max(0, Math.min(1, 0.5432 * Math.log(t - 10) - 1.1963))
   return [r ** 2.2, g ** 2.2, b ** 2.2]
-}
-
-/** A CSS hex colour as linear RGB. */
-export function linear(hex: string): [number, number, number] {
-  const n = parseInt(hex.slice(1), 16)
-  const c = (v: number) => (v / 255) ** 2.2
-  return [c((n >> 16) & 255), c((n >> 8) & 255), c(n & 255)]
 }
 
 /** Builds one triangle strip of screen-facing ribbons, joined by degenerate triangles. */
@@ -773,17 +759,6 @@ export class Ribbons {
     }
     const p = pts[n - 1]!
     this.push(p, pts[n - 2]!, p, cols[n - 1]!, 1, 0, widths[n - 1]!, MODE.still, 1)
-  }
-  /** A circle of radius r about (cx, cy) at height z, in the plane. */
-  circle(r: number, z: number, col: number[], width: number, mode: number = MODE.still, dashes = 0, segs = 160) {
-    const pts: number[][] = []
-    const s: number[] = []
-    for (let k = 0; k <= segs; k++) {
-      const th = (k / segs) * Math.PI * 2
-      pts.push([Math.cos(th) * r, Math.sin(th) * r, z])
-      s.push(dashes ? (k / segs) * dashes : k / segs)
-    }
-    this.line(pts, col, width, mode, s)
   }
   data() {
     return this.d.subarray(0, this.n * RIB_FLOATS)

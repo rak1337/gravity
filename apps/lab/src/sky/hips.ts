@@ -55,7 +55,6 @@ const MAX_HELD = 6e8
 const MAX_LOADS = 16
 const CELL = 256
 const FADE_S = 0.6
-const ARCSEC = Math.PI / 648000
 
 // ------------------------------------------------------------------ vectors
 export const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
