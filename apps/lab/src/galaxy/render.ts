@@ -101,16 +101,10 @@ export interface View {
   exposure: number
   adapt: number
   dt: number
-  /** Draw resolved stars. */
-  points: boolean
   system: SystemScene | null
-  /** Index of the highlighted point star, or −1. */
-  pick: number
   time: number
   /** Samples along each ray this frame. */
   steps: number
-  /** Brightness of the catalogued stars; 300 by default. */
-  pointGain?: number
   /** Frame number since the view last changed, for the progressive jitter. */
   frame: number
   /** Weight of this frame in the running average (1 starts afresh); undefined to skip averaging. */
@@ -634,7 +628,6 @@ vec3 surface(int kind, float seed, vec3 m, float temp, out vec3 emit, out float 
 vec3 systemRay(vec3 rd, float D, inout float alpha, inout float tHit){
   vec3 col = vec3(0.0);
   vec3 ro = vec3(0.0);
-  vec3 tostar = starC;
   // the star
   float ts = sphere(ro, rd, starC, starR);
   if (ts >= 0.0) {
@@ -791,169 +784,21 @@ void main(){
   o = vec4(max(col, vec3(0.0)), a);
 }`
 
-const POINT_V = `#version 300 es
-precision highp float;
-layout(location = 0) in vec3 pos;      // ly, relative to the sector centre
-layout(location = 1) in vec4 info;     // temperature, luminosity, kind, flags
-uniform vec3 camRel;
-uniform mat3 lookT;
-uniform float tanHalf, aspect, eta, gainP, pxH, time;
-uniform vec3 vdir;
-uniform int pick;
-out vec3 vCol;
-out float vSize;
-out float vRing;
-${GLSL_COMMON}
-void main(){
-  vec3 rel = pos - camRel;
-  float d = length(rel);
-  vRing = 0.0;
-  if (d < 1e-3) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; vCol = vec3(0.0); vSize = 1.0; return; }
-  vec3 dir = rel / d;
-  float D = 1.0;
-  if (eta > 1e-5) {
-    float c0 = clamp(dot(dir, vdir), -1.0, 1.0);
-    float th = acos(c0);
-    float th1 = 2.0 * atan(exp(-eta) * tan(th * 0.5));
-    vec3 perp = dir - vdir * c0;
-    float pl = length(perp);
-    vec3 e = pl > 1e-6 ? perp / pl : vec3(0.0);
-    float ch = cos(th * 0.5), sh = sin(th * 0.5);
-    D = exp(eta) * ch * ch + exp(-eta) * sh * sh;
-    dir = normalize(vdir * cos(th1) + e * sin(th1));
-  }
-  vec3 v = lookT * dir;
-  if (v.z <= 1e-4) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; vCol = vec3(0.0); vSize = 1.0; return; }
-  vec2 ndc = vec2(v.x / (v.z * tanHalf * aspect), v.y / (v.z * tanHalf));
-  float kind = info.z;
-  float flags = info.w;
-  float L = info.y;
-  float T = info.x;
-  float d4 = D * D * D * D;
-  float b = d4 / (1.0 + d4 / 300.0);
-  float I = gainP * L / (d * d) * b;
-  vec3 col = bb(T * D);
-  if (kind > 2.5) {
-    // black holes: dark, but an accreting one glows hot and blue-white; a quiet one shows only as a faint ring when near
-    bool acc = mod(floor(flags / 2.0), 2.0) > 0.5;
-    I = acc ? gainP * 0.6 / (d * d) * b : 0.0;
-    col = acc ? bb(22000.0 * D) : vec3(0.0);
-    if (d < 6.0) { vRing = 1.0; I = max(I, 0.0); }
-  } else if (kind > 1.5) {
-    bool pul = mod(flags, 2.0) > 0.5;
-    I = gainP * (pul ? 0.08 : 0.002) / (d * d) * b * (pul ? 0.7 + 0.3 * sin(time * 9.0 + pos.x) : 1.0);
-    col = pul ? vec3(0.6, 0.75, 1.0) : bb(300000.0);
-  }
-  float size = clamp(2.0 + 3.0 * log(1.0 + I), 2.0, 40.0) * pxH;
-  if (vRing > 0.5) size = max(size, (14.0 / max(d, 0.4)) * pxH);
-  bool hot = gl_VertexID == pick;
-  if (hot) size = max(size, 18.0 * pxH);
-  vCol = col * I / (1.0 + I / 60.0);
-  vRing += hot ? 2.0 : 0.0;
-  vSize = size;
-  gl_Position = vec4(ndc, 0.0, 1.0);
-  gl_PointSize = size;
-}`
-
-const POINT_F = `#version 300 es
-precision highp float;
-in vec3 vCol;
-in float vSize;
-in float vRing;
-out vec4 o;
-void main(){
-  vec2 q = gl_PointCoord * 2.0 - 1.0;
-  float r = length(q);
-  if (r > 1.0) discard;
-  float core = exp(-r * r * 9.0);
-  float halo = exp(-r * 4.0) * 0.25;
-  vec3 c = vCol * (core + halo);
-  if (vRing >= 2.0) c += vec3(1.0, 0.86, 0.6) * smoothstep(0.08, 0.0, abs(r - 0.82)) * 0.9;
-  else if (vRing > 0.5) c += vec3(0.9, 0.75, 0.55) * smoothstep(0.1, 0.0, abs(r - 0.6)) * 0.35;
-  o = vec4(c, 0.0);
-}`
-
-/** A star catalogue on the GPU: positions relative to `center`, in light years. */
-export interface Points {
-  center: V3
-  count: number
-}
-
 export class GalaxyRenderer {
   readonly stage: Stage
   readonly governor = new Governor(1, 0.3, 20)
   private prog: Program
-  private pp: WebGLProgram
-  private pvao: WebGLVertexArrayObject
-  private pbuf: [WebGLBuffer, WebGLBuffer]
-  private ploc = new Map<string, WebGLUniformLocation | null>()
-  points: Points = { center: [0, 0, 0], count: 0 }
   constructor(
     canvas: HTMLCanvasElement,
     private shape: Shape,
   ) {
     this.stage = new Stage(canvas)
     this.prog = this.stage.program(FRAG)
-    const gl = this.stage.gl
-    const sh = (type: number, src: string) => {
-      const s = gl.createShader(type)!
-      gl.shaderSource(s, src)
-      gl.compileShader(s)
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) ?? 'shader error')
-      return s
-    }
-    const p = gl.createProgram()!
-    const v = sh(gl.VERTEX_SHADER, POINT_V)
-    const f = sh(gl.FRAGMENT_SHADER, POINT_F)
-    gl.attachShader(p, v)
-    gl.attachShader(p, f)
-    gl.linkProgram(p)
-    gl.deleteShader(v)
-    gl.deleteShader(f)
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? 'link error')
-    this.pp = p
-    this.pvao = gl.createVertexArray()!
-    this.pbuf = [gl.createBuffer()!, gl.createBuffer()!]
-    gl.bindVertexArray(this.pvao)
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.pbuf[0])
-    gl.enableVertexAttribArray(0)
-    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0)
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.pbuf[1])
-    gl.enableVertexAttribArray(1)
-    gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 0, 0)
-    gl.bindVertexArray(null)
   }
 
   /** Changes which galaxy is drawn as the volume. */
   setShape(shape: Shape) {
     this.shape = shape
-  }
-
-  /** Uploads a catalogue: xyz in light years (absolute), with temperature, luminosity, kind and flags per star. */
-  setPoints(center: V3, x: number[], y: number[], z: number[], temp: number[], lum: number[], kind: number[], flags: number[]) {
-    const gl = this.stage.gl
-    const n = x.length
-    const pos = new Float32Array(n * 3)
-    const info = new Float32Array(n * 4)
-    for (let i = 0; i < n; i++) {
-      pos[i * 3] = x[i]! - center[0]
-      pos[i * 3 + 1] = y[i]! - center[1]
-      pos[i * 3 + 2] = z[i]! - center[2]
-      info[i * 4] = temp[i]!
-      info[i * 4 + 1] = lum[i]!
-      info[i * 4 + 2] = kind[i]!
-      info[i * 4 + 3] = flags[i]!
-    }
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.pbuf[0])
-    gl.bufferData(gl.ARRAY_BUFFER, pos, gl.DYNAMIC_DRAW)
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.pbuf[1])
-    gl.bufferData(gl.ARRAY_BUFFER, info, gl.DYNAMIC_DRAW)
-    this.points = { center, count: n }
-  }
-
-  private u(name: string) {
-    if (!this.ploc.has(name)) this.ploc.set(name, this.stage.gl.getUniformLocation(this.pp, name))
-    return this.ploc.get(name)!
   }
 
   render(v: View, cw: number, ch: number, scale: number) {
@@ -1049,72 +894,13 @@ export class GalaxyRenderer {
       },
       { exposure: v.exposure, bloom: 0.14, threshold: 2.5, vignette: 0.32, adapt: v.adapt, dt: v.dt, key: 0.035, black: 0.012, ...v.post },
       v.time,
-      (v.points && this.points.count > 0) || v.overlay
-        ? (w, h) => {
-            if (v.points && this.points.count > 0) this.drawPoints(v, look, tanHalf, w, h)
-            v.overlay?.(w, h)
-          }
-        : undefined,
+      v.overlay,
       v.accum,
       v.reproj,
     )
   }
 
-  private drawPoints(v: View, look: number[], tanHalf: number, w: number, h: number) {
-    const gl = this.stage.gl
-    gl.useProgram(this.pp)
-    const c = this.points.center
-    gl.uniform3f(this.u('camRel'), v.pos[0] - c[0], v.pos[1] - c[1], v.pos[2] - c[2])
-    // transpose(look): rows are the camera axes, so lookT * dir gives camera coordinates
-    gl.uniformMatrix3fv(this.u('lookT'), true, look)
-    gl.uniform1f(this.u('tanHalf'), tanHalf)
-    gl.uniform1f(this.u('aspect'), w / h)
-    gl.uniform1f(this.u('eta'), v.eta)
-    gl.uniform3f(this.u('vdir'), v.vdir[0], v.vdir[1], v.vdir[2])
-    gl.uniform1f(this.u('gainP'), v.pointGain ?? 300.0)
-    gl.uniform1f(this.u('pxH'), h / 900)
-    gl.uniform1f(this.u('time'), v.time)
-    gl.uniform1i(this.u('pick'), v.pick)
-    gl.enable(gl.BLEND)
-    // add light only where the scene left alpha 0, so planets and stars in a system hide the stars behind them
-    gl.blendFunc(gl.ONE_MINUS_DST_ALPHA, gl.ONE)
-    gl.bindVertexArray(this.pvao)
-    gl.drawArrays(gl.POINTS, 0, this.points.count)
-  }
-
-  /**
-   * Screen position (CSS pixels) of a direction from the camera, after aberration, or null when
-   * it is behind. Used to pick stars and to place labels.
-   */
-  static project(v: View, rel: V3, w: number, h: number): [number, number] | null {
-    const d = Math.hypot(rel[0], rel[1], rel[2])
-    if (!(d > 0)) return null
-    let dir: V3 = [rel[0] / d, rel[1] / d, rel[2] / d]
-    if (v.eta > 1e-5) {
-      const c0 = Math.max(-1, Math.min(1, dir[0] * v.vdir[0] + dir[1] * v.vdir[1] + dir[2] * v.vdir[2]))
-      const th = Math.acos(c0)
-      const th1 = 2 * Math.atan(Math.exp(-v.eta) * Math.tan(th / 2))
-      const perp: V3 = [dir[0] - v.vdir[0] * c0, dir[1] - v.vdir[1] * c0, dir[2] - v.vdir[2] * c0]
-      const pl = Math.hypot(perp[0], perp[1], perp[2])
-      const e: V3 = pl > 1e-9 ? [perp[0] / pl, perp[1] / pl, perp[2] / pl] : [0, 0, 0]
-      dir = [v.vdir[0] * Math.cos(th1) + e[0] * Math.sin(th1), v.vdir[1] * Math.cos(th1) + e[1] * Math.sin(th1), v.vdir[2] * Math.cos(th1) + e[2] * Math.sin(th1)]
-    }
-    const x = dir[0] * v.right[0] + dir[1] * v.right[1] + dir[2] * v.right[2]
-    const y = dir[0] * v.up[0] + dir[1] * v.up[1] + dir[2] * v.up[2]
-    const z = dir[0] * v.fwd[0] + dir[1] * v.fwd[1] + dir[2] * v.fwd[2]
-    if (z <= 1e-4) return null
-    const t = Math.tan(v.fov / 2)
-    const nx = x / (z * t * (w / h))
-    const ny = y / (z * t)
-    return [(nx * 0.5 + 0.5) * w, (0.5 - ny * 0.5) * h]
-  }
-
   dispose() {
-    const gl = this.stage.gl
-    gl.deleteProgram(this.pp)
-    gl.deleteBuffer(this.pbuf[0])
-    gl.deleteBuffer(this.pbuf[1])
-    gl.deleteVertexArray(this.pvao)
     this.stage.dispose()
   }
 }

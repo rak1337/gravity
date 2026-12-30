@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react'
-import { fit, reducedMotion, useEngine, useFrame, useLatest, usePersist, useSize } from '../../lib/hooks.ts'
-import { fix, length, sci } from '../../lib/format.ts'
-import { Notes, Problem, Readout, Readouts, Seg, Slider, Tag, Tex } from '../../lib/ui.tsx'
+import { fit, reducedMotion, useFrame, useLatest, useSize } from '../../lib/hooks.ts'
+import { fix, sci } from '../../lib/format.ts'
 import { INK, ember, rgb } from '../../lib/color.ts'
 import type { ResultOf } from '@gravity/engine'
 import { MONO, mix, projector, useOrbit } from './shared.ts'
@@ -15,106 +14,6 @@ export const PRESETS = [
   ['Faster than light, 2c', 2, 8],
   ['Thin walls, 5c', 5, 30],
 ] as const
-
-export function Warp() {
-  const [v, setV] = usePersist('fr.warp.v', 2)
-  const [sigma, setSigma] = usePersist('fr.warp.sigma', 8)
-  const [radius, setRadius] = usePersist('fr.warp.r', 100)
-  const [field, setField] = usePersist<Field>('fr.warp.field', 'york')
-  const live = useEngine('warp.alcubierre', { v, sigma, n: 72, extent: 2.5, radius_m: radius })
-  const W = live.data
-  return (
-    <div className="fr-scene">
-      <div className="split wide">
-        <WarpSurface W={W} field={field} />
-        <div className="panel">
-          <h4>The bubble</h4>
-          <Seg
-            label="Field"
-            value={field}
-            onChange={setField}
-            options={[
-              ['york', 'Expansion of space'],
-              ['energy', 'Energy density'],
-            ]}
-          />
-          <Slider label="Bubble speed" value={v} min={0.05} max={20} log onChange={setV} format={(x) => `${fix(x, x < 1 ? 2 : 1)} c`} />
-          <Slider label="Wall sharpness σR" value={sigma} min={1} max={60} log onChange={setSigma} format={(x) => fix(x, 1)} />
-          <Slider label="Bubble radius" value={radius} min={1} max={1e5} log onChange={setRadius} format={(x) => length(x, 3)} />
-          <div className="chips">
-            {PRESETS.map(([n, pv, ps]) => (
-              <button
-                key={n}
-                type="button"
-                className="chip"
-                aria-pressed={Math.abs(v - pv) < 1e-9 && Math.abs(sigma - ps) < 1e-9}
-                onClick={() => {
-                  setV(pv)
-                  setSigma(ps)
-                }}
-              >
-                {n}
-              </button>
-            ))}
-          </div>
-          <Problem error={live.error} />
-          {W && (
-            <Readouts>
-              <Readout label="Ship’s clock" value={`dτ/dt = ${fix(W.ship.rate, 6)}`} sub="no dilation at the centre, at any speed" tone="gold" />
-              <Readout
-                label="Energy needed"
-                value={`${sci(W.total_energy_j, 3)} J`}
-                sub={`${sci(W.mass_equivalent_suns, 3)} Suns of mass, negative`}
-                tone="slow"
-              />
-              <Readout label="In units of c⁴R/G" value={sci(W.total_energy, 4)} sub={`quadrature check ${sci(W.total_energy_error, 2)}`} />
-              <Readout
-                label="Horizon"
-                value={W.horizon ? `at ±${fix(W.horizon[0], 3)} R` : 'none'}
-                sub={W.horizon ? 'the front wall is cut off from the ship' : 'below light speed the bubble is steerable'}
-                tone={W.horizon ? 'slow' : 'light'}
-              />
-            </Readouts>
-          )}
-          {W && <Tag kind={W.kind} />}
-        </div>
-      </div>
-      <div className="cols-2">
-        <WarpSlice W={W} field={field} />
-        <div className="section">
-          <header>
-            <h3>What the picture says</h3>
-          </header>
-          <p>
-            The ship never moves through space. Space contracts ahead of the bubble (blue) and expands behind it (red),
-            so the flat patch in the middle is carried along. Inside, the ship floats on a geodesic and its clock keeps
-            exactly the same rate as clocks far away: there is no time dilation and no acceleration felt, at any speed.
-          </p>
-          <p>
-            The price is the second field. The walls need energy density that is negative for every observer, a torus
-            of exotic matter around the ship. The total grows as v² and roughly in proportion to the wall sharpness σR.
-            Quantum field theory allows negative energy only in thin, brief patches, which forces walls so sharp that
-            the bill passes the mass of the visible universe (Pfenning &amp; Ford 1997).
-          </p>
-          <p>
-            Above light speed a horizon forms inside the front wall: no signal from the ship can reach it, so the ship
-            cannot create or steer the bubble it rides in (Hiscock 1997, Natário 2002).
-          </p>
-        </div>
-      </div>
-      <Notes>
-        <p>The metric in units of the bubble radius, with the shape function f and its wall sharpness σ:</p>
-        <Tex block>{String.raw`ds^2 = -dt^2 + \big(dx - v\,f(r_s)\,dt\big)^2 + dy^2 + dz^2,\quad f = \frac{\tanh\sigma(r+1) - \tanh\sigma(r-1)}{2\tanh\sigma}`}</Tex>
-        <p>Eulerian observers measure the expansion of their volume elements (York time) and an energy density</p>
-        <Tex block>{String.raw`\theta = v\,\frac{x}{r}\,\frac{df}{dr},\qquad \rho = -\frac{1}{8\pi}\,\frac{v^2}{4}\,\frac{y^2+z^2}{r^2}\Big(\frac{df}{dr}\Big)^2`}</Tex>
-        <p>
-          Their integral, by 16-point Gauss–Legendre panels compared at two resolutions, is the total energy. Lapse is 1
-          everywhere, so the ship’s proper time equals coordinate time exactly.
-        </p>
-      </Notes>
-    </div>
-  )
-}
 
 /** The classic Alcubierre surface: the chosen field over the plane through the line of flight. */
 export function WarpSurface({ W, field }: { W: W | null; field: Field }) {

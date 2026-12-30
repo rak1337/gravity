@@ -1128,6 +1128,3 @@ export function film(I: FilmInput): FilmOut {
 
   return { cam, rb, spr, nSpr: ns, dsk, nDsk: nd, galaxy, stars: st * (1 - 0.9 * photo), photo, labels, picks, notes }
 }
-
-/** The ink a label takes, mixed toward foam so it reads on the dark. */
-export const labelInk = (c: Rgb) => mixInk(c, PRINT.foam, 0.55)

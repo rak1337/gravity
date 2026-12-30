@@ -10,10 +10,9 @@
 //! scale shrinks and grows along the way as a camera's view would, at a steady perceived speed.
 
 use crate::error::{Error, Res};
+use crate::galaxy::dist2;
 use crate::universe::{self, Galaxy};
 
-/// Seconds in a Julian year: a speed in ly/s is this many times c.
-pub const YEAR_S: f64 = 365.25 * 86_400.0;
 /// Full throttle covers this share of the local scale a second.
 pub const TOP: f64 = 0.12;
 /// Throttle 0 to 1 sweeps this many decades of speed.
@@ -38,10 +37,6 @@ pub struct Scale {
     pub inside: bool,
 }
 
-fn d3(a: [f64; 3], b: [f64; 3]) -> f64 {
-    ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
-}
-
 /// The scale at a point: inside a galaxy its radius, outside the distance to the nearest edge.
 pub fn scale(at: [f64; 3]) -> Scale {
     let mut r = 3.0e6;
@@ -50,7 +45,7 @@ pub fn scale(at: [f64; 3]) -> Scale {
         let best = gs
             .into_iter()
             .map(|g| {
-                let c = d3(g.pos, at);
+                let c = dist2(g.pos, at).sqrt();
                 (c - g.model.radius, c, g)
             })
             .min_by(|a, b| a.0.total_cmp(&b.0));
@@ -299,7 +294,7 @@ mod tests {
         for _ in 0..30 {
             b = step(b, fwd, 0.5, 0.0, 0.5 / 30.0).unwrap().ship;
         }
-        assert!(d3(a.pos, b.pos) / d3(a.pos, s.pos) < 1e-6);
+        assert!((dist2(a.pos, b.pos) / dist2(a.pos, s.pos)).sqrt() < 1e-6);
     }
 
     #[test]

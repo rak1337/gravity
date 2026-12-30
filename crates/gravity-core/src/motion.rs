@@ -84,8 +84,6 @@ pub(crate) fn h0_per_m(m: &Model) -> f64 {
     m.h0 / MPC
 }
 
-// ── Planets ──────────────────────────────────────────────────────────────────────────────────
-
 /// J2000 mean elements and rates per Julian century (Standish, JPL, valid 1800–2050):
 /// a (AU), e, I, L, long. perihelion ϖ, long. node Ω (degrees).
 pub(crate) const PLANETS: [(&str, &str, [f64; 6], [f64; 6]); 8] = [
@@ -422,8 +420,6 @@ pub fn planets(now_yr: f64, from: f64, to: f64, n: usize, galactic: bool) -> Res
     })
 }
 
-// ── The Sun round the galaxy ─────────────────────────────────────────────────────────────────
-
 /// G in kpc (km/s)² per solar mass.
 fn g_kpc() -> f64 {
     GM_SUN / (1e3 * PC) / 1e6
@@ -709,8 +705,6 @@ pub fn sun(from: f64, to: f64, n: usize, moving: bool) -> Res<Path> {
     })
 }
 
-// ── The Milky Way and Andromeda ──────────────────────────────────────────────────────────────
-
 const MW_M: f64 = 1.5e12;
 const M31_M: f64 = 2.5e12;
 const M31_D_KPC: f64 = 770.0;
@@ -808,8 +802,6 @@ pub fn local_group(from: f64, to: f64, n: usize) -> Res<Path> {
         kind: "numerical",
     })
 }
-
-// ── The expanding universe ───────────────────────────────────────────────────────────────────
 
 /// Scale factor, Hubble rate and the proper distance of comoving galaxies, from `from` to `to`
 /// Gyr after the Big Bang. Galaxies are placed by the redshift at which we see them today.

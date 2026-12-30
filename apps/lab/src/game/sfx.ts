@@ -196,7 +196,6 @@ export class Sfx {
           break
       }
     }
-    events.length = 0
   }
   private chime = 0
 }

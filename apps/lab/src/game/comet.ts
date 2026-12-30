@@ -60,7 +60,6 @@ export interface Pop {
 export interface Note {
   id: number
   text: string
-  t: number
 }
 
 interface Cell {
@@ -246,7 +245,7 @@ export class Game {
   }
 
   note(text: string) {
-    this.notes.push({ id: ++this.noteId, text, t: this.time })
+    this.notes.push({ id: ++this.noteId, text })
     if (this.notes.length > 3) this.notes.shift()
   }
 

@@ -13,9 +13,6 @@
 // Light reaching the equatorial disk is coloured by the gas temperature shifted by
 // g = ν_obs/ν_emit = 1/(uᵗ (E − ΩL)): time dilation of the orbiting gas, its Doppler shift
 // and the camera's own motion together. Light from the sky arrives shifted by g = 1/E.
-//
-// Ellis wormhole: ds² = −dt² + dl² + (l² + b²) dΩ². Rays bend in a plane with
-// d²l/dλ² = h² l / (l² + b²)², and a ray that crosses l = 0 ends in the other universe's sky.
 
 import { GLSL_COMMON, Governor, Stage, cross, norm, rotate, type Program, type V3 } from './gl.ts'
 
@@ -99,7 +96,6 @@ in vec2 uv;
 uniform vec2 res;
 uniform vec2 lens;   // off-axis shift of the image centre, in units of half the height
 uniform float time;
-uniform int metric;      // 0 Kerr, 1 Ellis wormhole
 uniform float a;         // spin a/M
 uniform float rh;        // outer horizon
 uniform float r0;        // camera radius r (Kerr) or l (wormhole)
@@ -118,7 +114,6 @@ uniform int mode;        // 0 light, 1 frequency shift g, 2 image order, 3 film 
 uniform int skyMode;     // 0 stars, 1 coordinate grid, 2 the film's fine dust
 uniform float hotspot;
 uniform float hsR;
-uniform float throat;
 uniform float steps;     // accuracy: step size in units of the local scale
 uniform float tprof[48]; // engine's Novikov–Thorne (F/F_peak)^¼, log-spaced from rIn to rOut
 uniform float useProf;
@@ -302,41 +297,6 @@ vec3 traceKerr(vec3 d, float Eloc){
   return col + trans * sky(dir, 0, 1.0 / E_);
 }
 
-// -------------------------------------------------------------------- wormhole
-vec3 traceWorm(vec3 d, float Eloc){
-  float b2 = throat * throat;
-  vec3 e0 = vec3(sin(th0) * cos(ph0), sin(th0) * sin(ph0), cos(th0));
-  vec3 eth = vec3(cos(th0) * cos(ph0), cos(th0) * sin(ph0), -sin(th0));
-  vec3 eph = vec3(-sin(ph0), cos(ph0), 0.0);
-  vec3 t = d.y * eth + d.z * eph;
-  float st = length(t);
-  vec3 that = st > 1e-6 ? t / st : eth;
-  float l = r0;
-  float rr = sqrt(l * l + b2);
-  float hh = rr * st;
-  float v = d.x;
-  float psi = 0.0;
-  float lEsc = max(abs(r0) * 1.6, 120.0);
-  for (int i = 0; i < 700; i++){
-    float r2 = l * l + b2;
-    float dl = steps * 1.2 * sqrt(r2);
-    float acc = hh * hh * l / (r2 * r2);
-    float ln = l + v * dl + 0.5 * acc * dl * dl;
-    float r2n = ln * ln + b2;
-    float accn = hh * hh * ln / (r2n * r2n);
-    v += 0.5 * (acc + accn) * dl;
-    psi += 0.5 * (hh / r2 + hh / r2n) * dl;
-    l = ln;
-    if (abs(l) > lEsc && l * v > 0.0) break;
-  }
-  float r = sqrt(l * l + b2);
-  float drdl = l * v / r;
-  vec3 rhat = cos(psi) * e0 + sin(psi) * that;
-  vec3 phat = -sin(psi) * e0 + cos(psi) * that;
-  vec3 dir = normalize(drdl * rhat + (hh / r) * phat);
-  return sky(dir, l > 0.0 ? 0 : 1, 1.0 / Eloc);
-}
-
 void main(){
   vec2 p = (2.0 * gl_FragCoord.xy - res) / res.y - lens;
   vec3 dl = normalize(look * vec3(p * tanHalf, 1.0));
@@ -353,18 +313,16 @@ void main(){
     Eloc = E;
     d = -pz / E;
   }
-  vec3 col = metric == 0 ? traceKerr(d, Eloc) : traceWorm(d, Eloc);
+  vec3 col = traceKerr(d, Eloc);
   o = vec4(max(col, vec3(0.0)), 1.0);
 }`
 
-export type Metric = 'kerr' | 'wormhole'
 export type ColourMode = 'light' | 'shift' | 'order' | 'film'
 
 export interface SpacetimeView {
-  metric: Metric
   /** Spin a/M, 0 ≤ a < 1. */
   spin: number
-  /** Camera radius r/M (Kerr) or proper distance l/b from the throat (wormhole; may be negative). */
+  /** Camera radius r/M. */
   r: number
   /** Polar angle of the camera from the spin axis (radians). */
   theta: number
@@ -387,7 +345,6 @@ export interface SpacetimeView {
   sky: 'stars' | 'grid'
   hotspot: boolean
   hotspotR: number
-  throat: number
   exposure: number
   bloom: number
   /** Eye adaptation strength 0..1 (see `Post.adapt`); leave 0 where brightness ratios matter. */
@@ -419,10 +376,9 @@ export class SpacetimeRenderer {
     this.governor = new Governor(1, 0.3, 34)
   }
   render(v: SpacetimeView, time: number, cw: number, ch: number, scale: number) {
-    const worm = v.metric === 'wormhole'
     const { rh, isco } = kerrGeometry(v.spin)
     // Local frame (r, θ, φ): facing the hole is −e_r, up is −e_θ (towards the north pole).
-    let fwd: V3 = worm && v.r < 0 ? [1, 0, 0] : [-1, 0, 0]
+    let fwd: V3 = [-1, 0, 0]
     let up: V3 = [0, -1, 0]
     const right0 = norm(cross(fwd, up))
     fwd = rotate(fwd, right0, v.pitch)
@@ -439,7 +395,6 @@ export class SpacetimeRenderer {
         p.set('res', [w, h])
           .set('lens', v.lens ?? [0, 0])
           .set('time', time)
-          .int('metric', worm ? 1 : 0)
           .set('a', v.spin)
           .set('rh', rh)
           .set('r0', v.r)
@@ -451,14 +406,13 @@ export class SpacetimeRenderer {
           .set('rIn', isco)
           .set('rOut', v.rOut)
           .set('tMax', v.tMax)
-          .set('disk', v.disk && !worm ? 1 : 0)
+          .set('disk', v.disk ? 1 : 0)
           .set('doppler', v.doppler ? 1 : 0)
           .set('beaming', v.beaming ? 1 : 0)
           .int('mode', v.mode === 'shift' ? 1 : v.mode === 'order' ? 2 : v.mode === 'film' ? 3 : 0)
           .int('skyMode', v.sky === 'grid' ? 1 : v.mode === 'film' ? 2 : 0)
-          .set('hotspot', v.hotspot && !worm ? 1 : 0)
+          .set('hotspot', v.hotspot ? 1 : 0)
           .set('hsR', Math.max(v.hotspotR, isco))
-          .set('throat', v.throat)
           .set('steps', v.step)
           .set('useProf', v.profile ? 1 : 0)
         if (v.profile) p.floats('tprof', v.profile)

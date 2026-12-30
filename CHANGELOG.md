@@ -9,6 +9,7 @@
 - **The engine says no to requests it can't answer.** A Doppler shift at or above c, a twin trip with no speed, a geodesic with one turning point and a cosmology with no valid point used to come back as successes full of gaps. Each now gives an error.
 - **`capabilities` lists the operations that exist:** `galaxy.where` and `units` are in, and `galaxy.density`, which never answered, is out.
 - **The command line** answers every line it is given, even after one that isn't UTF-8, and a broken Unicode escape no longer swallows the character after it.
+- **Unused code left the engine:** five functions nothing called and several second copies of the same small maths. Every operation answers exactly as before.
 
 In the labs, small things that didn't do what they said:
 
@@ -19,6 +20,10 @@ In the labs, small things that didn't do what they said:
 - **Space:** Left from the whole sky opens the last picture, not the one before it.
 - **Speed:** the rapidity bar stays on its scale for two speeds close to c.
 - **Earth & GPS and the map:** the trip table is compact again, so more of it fits a phone, and the notes under the worlds no longer run off a phone's screen.
+
+Under the hood:
+
+- **The first versions of the labs are gone from the code.** They were replaced by today's labs and no link reached them. Pages look and work the same, and the stylesheets visitors download are 15% smaller.
 
 ## 0.3.2 (2026-12-21)
 

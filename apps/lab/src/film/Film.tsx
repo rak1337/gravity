@@ -5,7 +5,6 @@ import './film.css'
 import { type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { fit, reducedMotion, useFrame } from '../lib/hooks.ts'
 import { BEAT, Score } from './score.ts'
-import { takeAudio } from './unlock.ts'
 import { ARRIVAL, BETA, CHAPTERS, type Chapter, LENGTH, type Reading, chapterAt, readings } from './script.ts'
 import { type Scene, Voyage, mix } from './voyage.ts'
 
@@ -72,7 +71,6 @@ export default function Film({ onLeave }: { onLeave: () => void }) {
       setNoGL(true)
     }
     void readings().then((r) => (data.current = r))
-    // It plays at once: the click that brought us here already unlocked the sound.
     begin(startAt() ?? 0)
     return () => {
       voyage.current?.dispose()
@@ -115,7 +113,7 @@ export default function Film({ onLeave }: { onLeave: () => void }) {
     setPaused(false)
     if (!score.current) {
       try {
-        score.current = new Score(takeAudio())
+        score.current = new Score()
       } catch {
         score.current = null
       }

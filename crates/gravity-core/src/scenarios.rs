@@ -362,7 +362,6 @@ pub fn all() -> Res<Vec<Scenario>> {
         "Redshift ≈ 200 km/s (GRAVITY 2018)",
         "speed + gravity",
     ));
-    let m87 = find("m87").unwrap();
     v.push(s(
         "hover-m87",
         "Hovering above M87*",
@@ -376,7 +375,6 @@ pub fn all() -> Res<Vec<Scenario>> {
         "",
         "gravity",
     ));
-    let _ = m87;
     // Spin solved so that the ISCO clock gives the film's one hour per seven years.
     let eps = kerr::spin_for_isco_rate(3600.0 / (7.0 * YEAR))?;
     let gs = kerr::Spin::with_eps(1.0, eps)?;

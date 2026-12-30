@@ -162,8 +162,6 @@ export function Play({ playing, onClick, label }: { playing: boolean; onClick: (
   )
 }
 
-export const Sep = () => <span className="gx-sep" aria-hidden />
-
 export function Evidence({ kind, title }: { kind: Kind; title?: string }) {
   return (
     <span className={`gx-ev gx-ev-${kind}`} title={title ?? EVIDENCE[kind]}>

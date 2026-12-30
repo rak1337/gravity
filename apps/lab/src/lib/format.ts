@@ -54,7 +54,6 @@ export function duration(s: number, digits = 3): string {
   let u = UNITS[0]!
   for (const x of UNITS) if (a >= x[0] * 0.9999) u = x
   const v = s / u[0]
-  if (Math.abs(v) < 1e-3 || Math.abs(v) >= 1e5) return `${sci(v, digits)} ${u[1]}`
   return `${sci(v, digits)} ${u[1]}`
 }
 
@@ -80,11 +79,6 @@ export function speed(mps: number): string {
   if (a < 1000) return `${sci(mps, 3)} m/s`
   if (a < 1e7) return `${sci(mps / 1000, 3)} km/s`
   return `${sci(mps / 299792458, 4)} c`
-}
-
-/** "while the reference clock ticks 1 year, this one ticks …": readable ratio of two rates. */
-export function perYear(rate: number): string {
-  return duration(rate * 365.25 * 86400)
 }
 
 /** 1 − β as a string of nines: 0.999 999 99… */

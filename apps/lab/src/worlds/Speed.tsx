@@ -619,7 +619,6 @@ function Addition({ R, ru, rv, u, v }: { R: ResultOf<'sr.compose'> | null; ru: n
     g.moveTo(vx(S.w), yV + 14)
     g.bezierCurveTo(vx(S.w), (yV + yP) / 2, px(S.ru + S.rv), (yV + yP) / 2, px(S.ru + S.rv), yP - 16)
     g.stroke()
-    void v
   })
   return (
     <div className="gx-fill" ref={ref} role="img" aria-label="Two speeds added: simple addition overshoots light speed, the true sum stops short, and in rapidity the two simply add">

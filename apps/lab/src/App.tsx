@@ -222,8 +222,7 @@ export function App() {
   }
 
   const View = world ? (ready[world.id] ?? views[world.id]!) : null
-  const guided = !!world && !world.legacy
-  const open = guided && guide
+  const open = !!world && guide
   const loading = <div className="gx-loading" aria-label="Loading" />
 
   if (FULL.has(route)) {
@@ -237,7 +236,7 @@ export function App() {
   }
 
   return (
-    <div className="gx" data-view={!world ? 'index' : world.legacy ? 'legacy' : 'deck'}>
+    <div className="gx" data-view={world ? 'deck' : 'index'}>
       <InkSky live={!world} />
       <header className="gx-bar">
         <a className="gx-brand" href="#/" onClick={home} aria-label="Gravity: all labs" title="All labs  Esc">
@@ -250,7 +249,7 @@ export function App() {
           <button type="button" className="gx-key-btn gx-sound" aria-pressed={sound} onClick={() => setSound((v) => !v)} title={sound ? 'Stop the music' : 'Play quiet music'}>
             {sound ? 'Music on' : 'Music off'}
           </button>
-          {guided && (
+          {world && (
             <button type="button" className="gx-key-btn" aria-expanded={guide} onClick={() => setGuide((g) => !g)} title="Explain this  ?">
               {guide ? 'Hide the explanation' : 'How this works'}
             </button>
@@ -272,12 +271,6 @@ export function App() {
                 <main className="gx-portal" key={route} data-guide={open ? 'open' : undefined}>
                   {!world || !View ? (
                     <Index onEnter={(id, x, y) => go(id, x, y)} />
-                  ) : world.legacy ? (
-                    <div className="gx-legacy">
-                      <Suspense fallback={loading}>
-                        <View />
-                      </Suspense>
-                    </div>
                   ) : (
                     <>
                       <div className="gx-deck">

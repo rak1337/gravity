@@ -12,6 +12,7 @@ use crate::motion::{
     track,
 };
 use crate::num::linspace;
+use crate::universe::{cross, dot, sky, unit};
 use std::f64::consts::TAU;
 
 /// One stretch of time on a row of the timeline: `id` says who or what holds it.
@@ -82,19 +83,11 @@ const KMS_MPC_GYR: f64 = 1e3 * 1e9 * YEAR / MPC;
 fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
-fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
 fn at(t: &Track, i: usize) -> [f64; 3] {
     [t.x[i], t.y[i], t.z[i]]
 }
 fn mat(m: [[f64; 3]; 3], q: [f64; 3]) -> [f64; 3] {
     [dot(m[0], q), dot(m[1], q), dot(m[2], q)]
-}
-/// Unit vector toward galactic longitude `l` and latitude `b`, degrees.
-fn sky(l: f64, b: f64) -> [f64; 3] {
-    let (l, b) = (l.to_radians(), b.to_radians());
-    [b.cos() * l.cos(), b.cos() * l.sin(), b.sin()]
 }
 
 /// Runs of equal labels, split halfway between samples.
@@ -172,8 +165,6 @@ fn extrema(row: &'static str, low: &str, high: &str, ts: &[f64], xs: &[f64]) -> 
 fn fact(p: &Path, k: &str) -> Option<f64> {
     p.facts.iter().find(|f| f.0 == k).and_then(|f| f.1)
 }
-
-// ── 1. You, the Earth and the Moon ───────────────────────────────────────────────────────────
 
 /// Mean lunar elements at J2000 and their daily rates (Meeus, Astronomical Algorithms, ch. 47),
 /// degrees: mean longitude, longitude of perigee, longitude of the ascending node.
@@ -326,8 +317,6 @@ pub fn earth_moon(now_yr: f64, lat_deg: f64, days: f64, n: usize) -> Res<Stage> 
     })
 }
 
-// ── 2. The planets ───────────────────────────────────────────────────────────────────────────
-
 /// Pluto from the same JPL table as the planets (Standish, valid 1800–2050): a (AU), e, I, L, ϖ, Ω
 /// (degrees) at J2000, and their rates per Julian century.
 const PLUTO: ([f64; 6], [f64; 6]) = (
@@ -397,7 +386,7 @@ pub fn planets(now_yr: f64, years: f64, n: usize) -> Res<Stage> {
         Some(if dz[i] > 0.0 { "north" } else { "south" }.into())
     });
     Ok(Stage {
-        moons: Vec::new(),
+        moons: moons(),
         id: "planets",
         path: p,
         centre: Some("sun"),
@@ -407,10 +396,6 @@ pub fn planets(now_yr: f64, years: f64, n: usize) -> Res<Stage> {
         now: 0.0,
         spans: sp,
         marks,
-    })
-    .map(|mut st| {
-        st.moons = moons();
-        st
     })
 }
 
@@ -508,18 +493,6 @@ const MOONS: [(&str, &str, &str, f64, f64, f64, f64); 20] = [
     ),
 ];
 
-fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-fn unit(a: [f64; 3]) -> [f64; 3] {
-    let n = norm(a);
-    [a[0] / n, a[1] / n, a[2] / n]
-}
-
 /// The major moons in the planets stage's galactic axes, lengths in AU and time in years.
 pub fn moons() -> Vec<Moon> {
     let km = 1e3 / AU;
@@ -571,8 +544,6 @@ pub fn moons() -> Vec<Moon> {
         })
         .collect()
 }
-
-// ── 3. The neighbouring stars ────────────────────────────────────────────────────────────────
 
 /// Id, name, ICRS right ascension and declination (deg), parallax (mas), proper motion in
 /// RA·cos δ and in Dec (mas/yr), radial velocity (km/s). Gaia DR3 where it has the star,
@@ -758,8 +729,6 @@ pub fn neighbours(from: f64, to: f64, n: usize) -> Res<Stage> {
     })
 }
 
-// ── 4. The Sun round the galaxy ──────────────────────────────────────────────────────────────
-
 pub fn galaxy(myr: f64, n: usize) -> Res<Stage> {
     let p = motion::sun(0.0, myr, n, false)?;
     let s = p
@@ -788,8 +757,6 @@ pub fn galaxy(myr: f64, n: usize) -> Res<Stage> {
     })
 }
 
-// ── 5. The Milky Way and Andromeda ───────────────────────────────────────────────────────────
-
 pub fn local_group(gyr: f64, n: usize) -> Res<Stage> {
     let p = motion::local_group(0.0, gyr, n)?;
     let r = &p.tracks[0].r;
@@ -812,8 +779,6 @@ pub fn local_group(gyr: f64, n: usize) -> Res<Stage> {
         marks,
     })
 }
-
-// ── 6. The flow towards the Great Attractor ──────────────────────────────────────────────────
 
 /// Id, name, galactic l, b (deg), distance today (Mpc). Distances from the Cosmicflows-3 and
 /// Extragalactic Distance Database group averages, rounded.
@@ -928,8 +893,6 @@ pub fn flow(m: Model, gyr: f64, n: usize) -> Res<Stage> {
         marks: vec![],
     })
 }
-
-// ── 7. The expanding universe ────────────────────────────────────────────────────────────────
 
 /// A comoving field of `count` galaxies within `radius_gly` (comoving, Gly) and us at the centre,
 /// carried by the expansion from `from` to `to` Gyr after the Big Bang.
